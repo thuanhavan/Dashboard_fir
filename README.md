@@ -1,4 +1,4 @@
-# fir_interface
+# fir-dashboard
 
 Dark-theme web dashboard for resource limits on the Alliance **Fir** cluster. Standard library only, so no install is needed.
 
@@ -26,13 +26,13 @@ Data comes from `diskusage_report`, `lfs quota` (per-group project ID; `df` misr
 
 Everyone runs it under their own account and sees their own quotas, jobs and fairshare, plus the per-user
 storage of the groups they belong to. Currently shared with **def-kanj241** members:
-`/project/def-kanj241/hvt632/fir_interface/bin/firdash`.
+`/project/def-kanj241/hvt632/Projects/fir-dashboard/bin/firdash`.
 
 **Desktop icon (Windows, works on locked-down USask PCs):** right-click the desktop → New → Shortcut, paste
 (replace `YOURNAME` with your Fir username), Next, name it "Fir dashboard", Finish:
 
 ```
-powershell.exe -NoProfile -Command "ssh YOURNAME@fir.alliancecan.ca /project/def-kanj241/hvt632/fir_interface/bin/firdash-html | Out-File -Encoding utf8 $env:TEMP\fir.html; Start-Process $env:TEMP\fir.html"
+powershell.exe -NoProfile -Command "ssh YOURNAME@fir.alliancecan.ca /project/def-kanj241/hvt632/Projects/fir-dashboard/bin/firdash-html | Out-File -Encoding utf8 $env:TEMP\fir.html; Start-Process $env:TEMP\fir.html"
 ```
 
 Double-click it, approve the Duo push, and the dashboard opens in the browser (~20 s).
@@ -44,7 +44,7 @@ The session ends by itself; if one is already running it is reused.
 1. **Open dashboard directly** (one-time setup): the live dashboard opens by itself, no notebook. Setup, on Fir:
 
    ```bash
-   /project/def-kanj241/hvt632/fir_interface/bin/firdash-jupyter-setup
+   /project/def-kanj241/hvt632/Projects/fir-dashboard/bin/firdash-jupyter-setup
    ```
 
    then stop any running JupyterHub server once (File → Hub Control Panel → Stop My Server). It adds a "Fir dashboard"
@@ -65,10 +65,10 @@ username once, then each run is one Duo push and the dashboard opens in the brow
 Or from Windows PowerShell (replace `YOURNAME`; one Duo push, opens in the browser):
 
 ```powershell
-cmd /c "ssh YOURNAME@fir.alliancecan.ca bash -lc '/project/def-kanj241/hvt632/fir_interface/bin/firdash --html -' > %TEMP%\fir.html" ; start $env:TEMP\fir.html
+cmd /c "ssh YOURNAME@fir.alliancecan.ca bash -lc '/project/def-kanj241/hvt632/Projects/fir-dashboard/bin/firdash --html -' > %TEMP%\fir.html" ; start $env:TEMP\fir.html
 ```
 
-On Fir directly: `/project/def-kanj241/hvt632/fir_interface/bin/firdash --html ~/fir.html`.
+On Fir directly: `/project/def-kanj241/hvt632/Projects/fir-dashboard/bin/firdash --html ~/fir.html`.
 
 ## Usage
 
