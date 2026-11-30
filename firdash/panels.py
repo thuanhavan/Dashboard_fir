@@ -79,12 +79,13 @@ def table(headers, rows):
 
 
 def kpi(icon, title, sub, value, cls="", bar=None):
-    meter = ""
+    # every tile carries a meter row (hidden when there is no percentage) so tiles in a row share one height
+    meter = '<div class="meter none"></div>'
     if bar is not None:
         meter = (f'<div class="meter"><div style="width:{min(bar, 100):.0f}%;background:{status_fill(bar)}"></div>'
                  f'<i style="left:95%"></i></div>')
-    return (f'<div class="kpi"><div class="kpi-h">{icon} {esc(title)}</div>'
-            f'<div class="kpi-b {cls}"><span>{esc(sub)}</span><b>{value}</b>{meter}</div></div>')
+    return (f'<div class="kpi"><div class="kpi-h" title="{esc(title)}">{icon} {esc(title)}</div>'
+            f'<div class="kpi-b {cls}"><span title="{esc(sub)}">{esc(sub)}</span><b>{value}</b>{meter}</div></div>')
 
 
 def level(p):

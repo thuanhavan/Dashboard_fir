@@ -81,8 +81,10 @@ def shell(page, days, kpis, grid, alerts, colors, static):
 
 ZOOM = """<script>
 (function(){
- function close(){const o=document.getElementById('zoom');if(o)o.remove();}
- if(RELOAD_MS>0)setTimeout(()=>location.reload(),RELOAD_MS);
+ let due=false;
+ function close(){const o=document.getElementById('zoom');if(o)o.remove();if(due)location.reload();}
+ function reload(){if(document.getElementById('zoom')){due=true;return;}location.reload();}
+ if(RELOAD_MS>0)setTimeout(reload,RELOAD_MS);
  document.querySelectorAll('.grid>section').forEach(s=>{
   if(s.querySelector('details'))return;
   s.classList.add('zoomable');
@@ -123,14 +125,16 @@ select{{background:var(--page);color:var(--ink);border:1px solid var(--border);b
 @keyframes pulse{{0%,100%{{opacity:.25;transform:scale(.8)}}50%{{opacity:1;transform:scale(1.15)}}}}
 @keyframes fade{{0%,100%{{opacity:.3}}50%{{opacity:1}}}}
 @media (prefers-reduced-motion:reduce){{.live{{animation:fade 3s ease-in-out infinite}}}}
+.kpi{{display:flex;flex-direction:column}}
 .kpi-h{{background:var(--head);border-radius:6px;padding:10px 14px;font-size:14px;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-.kpi-b{{border:1px solid var(--border);border-radius:6px;padding:10px 14px;background:var(--surface)}}
-.kpi-b span{{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.kpi-b{{flex:1;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:6px;padding:10px 14px;background:var(--surface)}}
+.kpi-b span{{display:block;font-size:12px;color:var(--muted);line-height:1.35;min-height:2.7em}}
+.kpi-b .meter{{margin-top:auto}}
 .kpi-b b{{display:block;font-size:30px;font-weight:600;margin-top:4px;white-space:nowrap}}
 .kpi-b.crit b{{color:#e66767}} .kpi-b.warn b{{color:{WARN}}} .kpi-b.good b{{color:{GOOD}}} .muted{{color:var(--muted);font-size:13px}}
-.meter{{position:relative;height:6px;background:var(--track);border-radius:3px;margin-top:8px}}
+.meter{{position:relative;height:6px;background:var(--track);border-radius:3px;margin-top:8px}} .meter.none{{visibility:hidden}}
 .meter div{{height:100%;border-radius:3px}} .meter i{{position:absolute;top:-2px;width:1px;height:10px;background:{CRIT}}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:16px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:16px;align-items:stretch}}
 .card{{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 16px}}
 .card h3{{margin:0 0 10px;font-size:15px}} .flab{{font-size:12px;color:var(--muted);margin:12px 0 6px}}
 svg text{{font-size:12px;fill:var(--ink2)}} svg .lab{{fill:var(--ink)}} svg .strong{{font-weight:600;fill:var(--ink)}}

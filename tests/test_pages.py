@@ -70,7 +70,7 @@ class LabPageTests(unittest.TestCase):
         self.assertNotIn("Problem jobs", grid)                       # the Lab page names nobody for failed jobs
         self.assertIn("otheruser: 96 cores · 3 GPU in 12 running jobs", grid)
         self.assertIn("def-a + def-b · 131.0 TiB / 181.9 TiB", kpis)  # /project tiles add up every group
-        files_tile = kpis.split("/project files")[1].split("</div></div>")[0]
+        files_tile = kpis.split("/project files</div>")[1].split("</div></div>")[0]
         self.assertIn("def-a + def-b · 1.74M / 2.50M", files_tile)
         self.assertIn("69%", files_tile)
         self.assertIn('text-anchor="middle">53,600</text>', grid)   # November total printed on top of its column
@@ -112,7 +112,7 @@ class LabPageTests(unittest.TestCase):
         self.assertIn("no data · OSError: lfs hung", grid)
         self.assertIn("CPU core-hours per month by member", grid)
         self.assertEqual(alerts, [])
-        self.assertIn("no data", kpis.split("/project space")[1].split("</div></div>")[0])
+        self.assertIn("no data", kpis.split("/project space</div>")[1].split("</div></div>")[0])
 
     def test_alert_at_95_percent(self):
         st = dict(ST, quotas=[dict(ST["quotas"][0], used=96e12)] + ST["quotas"][1:])
@@ -210,7 +210,7 @@ class MePageTests(unittest.TestCase):
         kpis, grid, alerts, colors = self.run_me(recent=lambda d, a=None: MYHIST + [jup])
         self.assertRegex(kpis, r"My problem jobs.*?<b>1</b>")               # only the real TIMEOUT
         kpis, grid, alerts, colors = self.run_me(recent=lambda d, a=None: [jup])
-        self.assertRegex(kpis, r'My problem jobs.*?class="kpi-b "><span>[^<]*</span><b>0</b>')   # 0 and not red
+        self.assertRegex(kpis, r'My problem jobs.*?class="kpi-b "><span[^>]*>[^<]*</span><b>0</b>')   # 0 and not red
         self.assertIn("Problem jobs, last 7 d (1)", grid)                   # still listed in the table
         self.assertIn("JupyterHub session reached its time limit", grid)
 
@@ -246,6 +246,8 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(html.count("<script>"), 1)
         self.assertIn('<option value="7" selected>', html)
         self.assertIn('href="restart"', html)
+        self.assertIn("if(document.getElementById('zoom')){due=true;return;}", html)   # no reload while a chart is enlarged
+        self.assertIn('<span title="now · 12 running jobs">now · 12 running jobs</span>', html)  # full text as tooltip
         self.assertIn("Queue wait per day · hours · last 7 d", html7)
 
     def test_static_me_page(self):
