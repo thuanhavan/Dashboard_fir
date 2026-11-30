@@ -193,8 +193,8 @@ class MePageTests(unittest.TestCase):
         self.assertIn("<b>5 GiB</b>", kpis)
         kpis2, grid2, *_ = self.run_me(my_files_cached=lambda: None)
         self.assertIn("def-a + def-b · 0.01% of the quotas · nightly stats", kpis2)
-        self.assertIn("Nightly stats · Alliance", grid)
-        self.assertGreater(grid.index("My share of group storage"), grid.index("Problem jobs"))
+        self.assertNotIn("Nightly stats · Alliance", grid)
+        self.assertLess(grid.index("My share of group storage"), grid.index("My files in /project"))
         self.assertEqual(alerts, [])
 
     def test_me_survives_failures(self):
