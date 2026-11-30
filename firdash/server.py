@@ -247,8 +247,10 @@ def main():
                 if not self.authed():
                     self.send(401, LOGIN.format(err=""))
                     return
+                # Schedule the exit before answering: the proxy may drop the connection as soon as it sees the
+                # redirect, and a failed write must not cancel the restart.
+                threading.Timer(0.5, os._exit, (0,)).start()
                 self.send(303, "", [("Location", "./")])
-                threading.Timer(0.5, lambda: os._exit(0)).start()
                 return
             if path != "/":
                 self.send_error(404)
