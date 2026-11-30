@@ -97,9 +97,6 @@ def build_lab(days):
         section("Storage"),
         safe("Space quota", lambda: card("Space quota", quota_chart(group_quotas(val(d, "st")), "used", "quota", size) + quota_note)),
         safe("File-count quota", lambda: card("File-count quota", quota_chart(group_quotas(val(d, "st")), "files", "fquota", count))),
-        safe("/project by user (TiB)", lambda: card("/project by user (TiB) · nightly stats, may lag recent moves",
-             usage_chart(val(d, "st")["breakdown"], "project", val(d, "st")["groups"], colors, False) + legend(users)
-             + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project"))),
         safe(near_title, lambda: card(near_title,
              usage_chart(val(d, "st")["breakdown"], "nearline", val(d, "st")["groups"], colors, True) + legend(users, True))),
         safe(state_title, lambda: card(state_title, nearline_state_chart(scans, val(d, "st")["groups"], val(d, "st").get("nightly_near")), full=True)),
@@ -120,5 +117,9 @@ def build_lab(days):
              jobs_per_day(without_sessions(val(d, "hist")), days))),
         safe("Completed jobs by member", lambda: card(f"Completed jobs by member · last {days} d", member_chart(without_sessions(val(d, "hist"))))),
         safe("Resource efficiency by member", lambda: efficiency_card(val(d, "eff"), days, "user", f"Resource efficiency by member · last {days} d")[0]),
+        section("Nightly stats · Alliance's robinhood scan, can lag by weeks"),
+        safe("/project by user (TiB)", lambda: card("/project by user (TiB) · nightly stats, may lag recent moves",
+             usage_chart(val(d, "st")["breakdown"], "project", val(d, "st")["groups"], colors, False) + legend(users)
+             + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project"), full=True)),
     ])
     return "".join(k), grid, alerts, colors

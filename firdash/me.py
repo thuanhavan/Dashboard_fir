@@ -39,7 +39,13 @@ def build_me(days, static=False):
             used += own["disk"] + own["tape"]
             quota += q["quota"]
             names.append(g)
-    if names:
+    files = ok(d, "files")
+    if files and files.get("rows") and files["rows"][0][2] is not None:
+        # own scan (files I own anywhere under /project): live at scan time, beats the nightly stats
+        mine_b = sum(r[2] for r in files["rows"])
+        share = 100 * mine_b / max(quota, 1) if quota else 0.0
+        proj = kpi("▤", "My /project", f"{files['total']:,} files I own · my scan of {files['time']}", size(mine_b), "", share)
+    elif names:
         share = 100 * used / max(quota, 1)
         proj = kpi("▤", "My /project", f"{' + '.join(names)} · {share:.2f}% of the quotas · nightly stats", size(used), "", share)
     else:
@@ -65,13 +71,14 @@ def build_me(days, static=False):
         safe("My /home and /scratch", lambda: card("My /home and /scratch",
              '<div class="flab">space</div>' + quota_chart(my_quotas(val(d, "st")), "used", "quota", size)
              + '<div class="flab">files</div>' + quota_chart(my_quotas(val(d, "st")), "files", "fquota", count))),
-        safe("My share of group storage", lambda: card("My share of group storage",
-             my_share_chart(val(d, "st")["breakdown"], val(d, "st")["quotas"]))),
         safe("My files in /project", lambda: my_files_card(val(d, "files"), c.SCAN.is_set(), static)),
         section("Jobs"),
         safe("My jobs finished per day", lambda: card(f"My jobs finished per day · last {days} d", jobs_per_day(val(d, "hist"), days))),
         safe("My job efficiency", lambda: efficiency_card(val(d, "eff"), days)[0]),
         safe("Pending jobs", lambda: fold(f"Pending jobs ({len(val(d, 'pend'))})", pending_table(val(d, "pend")), open_=True)),
         safe("Problem jobs", problem_fold),
+        section("Nightly stats · Alliance's robinhood scan, can lag by weeks"),
+        safe("My share of group storage", lambda: card("My share of group storage · nightly stats",
+             my_share_chart(val(d, "st")["breakdown"], val(d, "st")["quotas"]), full=True)),
     ])
     return "".join(k), grid, alerts, {}

@@ -175,7 +175,12 @@ class MePageTests(unittest.TestCase):
         self.assertIn("raise --time", grid)
         self.assertIn("<details open>", grid)
         self.assertNotIn("otheruser", kpis + grid)                     # no other member's name
-        self.assertIn("def-a + def-b · 0.01% of the quotas · nightly stats", kpis)
+        self.assertIn("90 files I own · my scan of 2026-11-25 15:00", kpis)   # own scan beats the nightly stats
+        self.assertIn("<b>5 GiB</b>", kpis)
+        kpis2, grid2, *_ = self.run_me(my_files_cached=lambda: None)
+        self.assertIn("def-a + def-b · 0.01% of the quotas · nightly stats", kpis2)
+        self.assertIn("Nightly stats · Alliance", grid)
+        self.assertGreater(grid.index("My share of group storage"), grid.index("Problem jobs"))
         self.assertEqual(alerts, [])
 
     def test_me_survives_failures(self):
