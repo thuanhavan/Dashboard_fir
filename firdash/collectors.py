@@ -499,6 +499,38 @@ def queue_now(accounts):
     return out
 
 
+def parse_reservations(out):
+    """[{name, start, end, nodes, flags, state}] from `scontrol show reservations -o` (one reservation per line)."""
+    res = []
+    for line in out.splitlines():
+        kv = dict(tok.split("=", 1) for tok in line.split() if "=" in tok)
+        if "ReservationName" not in kv:
+            continue
+        res.append({"name": kv["ReservationName"], "start": kv.get("StartTime", ""), "end": kv.get("EndTime", ""),
+                    "nodes": int(kv.get("NodeCnt", "0") or 0), "flags": kv.get("Flags", ""), "state": kv.get("State", "")})
+    return res
+
+
+def next_maintenance(min_nodes=50, now=None):
+    """The earliest MAINT reservation of at least min_nodes nodes that has not ended (small ones, such as a
+    few nodes kept aside for a year, are not what the lab needs to know). None when there is none."""
+    out = run_checked("scontrol show reservations -o", 30)
+    now = now or dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    big = [r for r in parse_reservations(out) if "MAINT" in r["flags"] and r["nodes"] >= min_nodes and r["end"] > now]
+    return min(big, key=lambda r: r["start"]) if big else None
+
+
+def nightly_stats_date():
+    """Date of the newest /project/.stats file of the user's groups (when Alliance last published them), or None."""
+    dates = []
+    for g in groups():
+        try:
+            dates.append(dt.datetime.fromtimestamp(os.path.getmtime(f"/project/.stats/{g}.json")).strftime("%Y-%m-%d"))
+        except OSError:
+            pass
+    return max(dates) if dates else None
+
+
 def queue_wait(accounts, days):
     """[(start date, wait seconds)] for jobs on the accounts. The date is the job's start date; pending jobs are
     excluded. sacct -S also includes jobs that started before the window, so callers bucket by start date.

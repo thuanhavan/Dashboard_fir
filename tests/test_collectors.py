@@ -181,6 +181,21 @@ class NearlineScanTests(unittest.TestCase):
             self.assertEqual(c._fs_stats("nearline", "g")["source"], "robinhood")
 
 
+class MaintenanceTests(unittest.TestCase):
+    OUT = ("ReservationName=CoolingMaintenance StartTime=2026-05-12T04:00:00 EndTime=2027-05-12T04:00:00 Duration=365-00:00:00 "
+           "Nodes=fc[10101,30102] NodeCnt=4 CoreCnt=624 Flags=MAINT,IGNORE_JOBS State=ACTIVE\n"
+           "ReservationName=fir-maint StartTime=2026-12-10T08:00:00 EndTime=2026-12-11T20:00:00 Duration=1-12:00:00 "
+           "Nodes=fc[10101-30999] NodeCnt=900 CoreCnt=170000 Flags=MAINT,IGNORE_JOBS State=INACTIVE\n"
+           "ReservationName=old-maint StartTime=2026-10-01T08:00:00 EndTime=2026-10-02T08:00:00 NodeCnt=900 Flags=MAINT State=INACTIVE\n")
+
+    def test_next_maintenance_skips_small_and_past_reservations(self):
+        with mock.patch.object(c, "run_checked", return_value=self.OUT):
+            m = c.next_maintenance(now="2026-11-30T12:00:00")
+        self.assertEqual((m["name"], m["nodes"], m["start"]), ("fir-maint", 900, "2026-12-10T08:00:00"))
+        with mock.patch.object(c, "run_checked", return_value="No reservations in the system\n"):
+            self.assertIsNone(c.next_maintenance(now="2026-11-30T12:00:00"))
+
+
 class QueueNowTests(unittest.TestCase):
     def test_queue_now_sums_totals_and_per_user(self):
         out = ("alice      RUNNING    4      cpu=4,mem=64G,node=1,billing=16000\n"

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import collectors as c
 from . import lab, me
+from .status import build_status
 from .cache import CACHE_TTL, STORAGE_TTL
 from .charts import CRIT, GOOD, OTHER, SERIES, WARN, esc, hatch_defs
 
@@ -28,7 +29,11 @@ def build(params):
     page, days = normalise(params)
     static = bool(params.get("static"))
     kpis, grid, alerts, colors = me.build_me(days, static) if page == "me" else lab.build_lab(days)
-    return shell(page, days, kpis, grid, alerts, colors, static)
+    try:
+        side = build_status()
+    except Exception as e:  # noqa: BLE001 - the sidebar block must never take the page down
+        side = f'<div class="side"><h4>Fir status</h4><p class="muted">unavailable: {esc(e)}</p></div>'
+    return shell(page, days, kpis, grid, alerts, colors, static, side)
 
 
 def logo():
@@ -51,7 +56,7 @@ def controls(page, days, static):
             f'<a class="restart" href="restart" title="Restart the dashboard process so it picks up updated code">restart</a>')
 
 
-def shell(page, days, kpis, grid, alerts, colors, static):
+def shell(page, days, kpis, grid, alerts, colors, static, side=""):
     title = dict(PAGES)[page]
     alert_html = "".join(f'<span class="alert">⚠ {esc(a)}</span>' for a in alerts)
     foot = ("static snapshot: rerun to refresh" if static else
@@ -65,6 +70,7 @@ def shell(page, days, kpis, grid, alerts, colors, static):
 <aside>
 <div class="brand">▲ DRAC <small>{esc(c.USER)}</small></div>
 <nav class="tabs">{tabs(page, days)}</nav>
+{side}
 <div class="about"><p>{esc(ABOUT)}</p></div>
 <div class="foot">{time.strftime('%Y-%m-%d %H:%M')} · {socket.gethostname().split('.')[0]}<br>{foot}</div>
 </aside>
@@ -110,6 +116,10 @@ aside{{width:260px;flex-shrink:0;background:var(--side);padding:18px 16px;displa
 .tabs{{display:flex;gap:6px}} aside .tabs{{flex-direction:column}}
 .tab{{display:block;padding:9px 14px;border-radius:8px;color:var(--ink2);text-decoration:none;font-size:16px;font-weight:600}}
 .tab:hover{{background:var(--track)}} .tab.on{{background:var(--head);color:var(--ink)}}
+.side h4{{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px}}
+.side dl{{margin:0;font-size:12px;line-height:1.4}} .side dt{{color:var(--muted)}} .side dd{{margin:0 0 6px;color:var(--ink2)}}
+.side dd.bad{{color:#e66767}} .side dd.warn{{color:{WARN}}}
+.side ul{{list-style:none;padding:0;margin:0;font-size:13px}} .side li{{margin:4px 0}} .side a{{color:var(--ink2)}} .side a:hover{{color:var(--ink)}}
 .about{{margin-top:auto;padding-top:18px;border-top:1px solid var(--border)}} .about p{{font-size:13px;color:var(--ink2);line-height:1.5;margin:0}}
 .foot{{font-size:12px;color:var(--muted);line-height:1.5}}
 main{{flex:1;padding:22px 28px;min-width:0}}

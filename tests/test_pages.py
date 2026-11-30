@@ -17,6 +17,7 @@ ST = {"groups": ["def-a", "def-b"],
                     ("project", "def-b"): {"otheruser": {"disk": 16e12, "tape": 0.0, "files": 10}},
                     ("nearline", "def-a"): {"me": {"disk": 0.0, "tape": 22e12, "files": 24}, "otheruser": {"disk": 0.0, "tape": 65e12, "files": 99}}},
       "asof": "2026-11-25", "scans": {}}
+MAINT = {"name": "fir-maint", "start": "2026-12-10T08:00:00", "end": "2026-12-11T20:00:00", "nodes": 900, "flags": "MAINT", "state": "INACTIVE"}
 T = dt.date.today()
 FS = [["def-a_cpu", "0.5", "0.6", "0.15", "0.3"], ["def-a_gpu", "0.5", "0.1", "0.41", "4.0"]]
 ND = {"Regular CPU": [150000, 14000, 7000, 171000, 1000]}
@@ -37,7 +38,7 @@ def fake_lab(**over):
     cache._ttl.clear()
     pats = {"storage": lambda: ST, "fairshare": lambda: FS, "nodes": lambda: ND, "recent": lambda d, a=None: HIST,
             "usage_by_month": lambda a: USAGE, "queue_wait": lambda a, d: WAITS,
-            "efficiency": lambda d, a=None: EFF,
+            "efficiency": lambda d, a=None: EFF, "next_maintenance": lambda: MAINT, "nightly_stats_date": lambda: "2026-11-25",
             "queue_now": lambda a: {"jobs": 12, "gpu_jobs": 2, "cpus": 96, "gpus": 3, "pending": 4,
                                     "users": {"otheruser": {"running": 12, "cpus": 96, "gpus": 3, "pending": 4}}}}
     pats.update(over)
@@ -142,7 +143,8 @@ EFF = [{"id": "2", "name": "j", "state": "TIMEOUT", "elapsed": 3600.0, "cpu": 18
 def fake_me(**over):
     cache._ttl.clear()
     pats = {"storage": lambda: ST, "jobs": lambda: JB, "recent": lambda d, a=None: MYHIST,
-            "pending_start": lambda: PEND, "efficiency": lambda d: EFF,
+            "pending_start": lambda: PEND, "efficiency": lambda d: EFF, "nodes": lambda: ND,
+            "next_maintenance": lambda: MAINT, "nightly_stats_date": lambda: "2026-11-25",
             "my_files_cached": lambda: {"time": "2026-11-25 15:00", "total": 90,
                                         "rows": [["def-a/A01/C01", 87, 5 * 2**30], ["def-a", 3, 1024]]}}
     pats.update(over)
@@ -251,6 +253,11 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(html.count("<script>"), 1)
         self.assertIn('<option value="7" selected>', html)
         self.assertIn('href="restart"', html)
+        self.assertIn("<h4>Fir status</h4>", html)
+        self.assertIn('<dd class="warn">fir-maint · 2026-12-10 08:00 to 2026-12-11 20:00 · 900 nodes</dd>', html)
+        self.assertIn("% of cores busy", html)
+        self.assertIn("<dd class=\"\">2026-11-25</dd>", html)                 # nightly stats date
+        self.assertIn('href="https://jupyterhub.fir.alliancecan.ca/hub/home"', html)
         self.assertIn("if(document.getElementById('zoom')){due=true;return;}", html)   # no reload while a chart is enlarged
         self.assertIn('<span class="s" title="now · 12 running jobs">now · 12 running jobs</span>', html)  # full text as tooltip
         self.assertIn("Queue wait per day · hours · last 7 d", html7)
