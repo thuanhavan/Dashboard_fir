@@ -3,7 +3,7 @@ from . import collectors as c
 from . import cache
 from .cache import CACHE_TTL, STORAGE_TTL, cached
 from .charts import GOOD, OTHER, SERIES, count, legend, pair, size
-from .panels import (LIVE_DOT, efficiency_card, nearline_state_chart, pending_tape_table, queue_now_chart, section, stats_lag_note,
+from .panels import (LIVE_DOT, efficiency_card, nearline_note, nearline_state_chart, pending_tape_table, queue_now_chart, section, stats_lag_note,
                      without_sessions, EMPTY_ST, card, extend_colors, fairshare_chart, fold, gather, hours_text, jobs_per_day, kpi, level,
                      member_chart, month_label, nodes_chart, ok, pct, quota_chart, queue_wait_chart,
                      in_window, safe, usage_chart, usage_month_chart, user_colors, val)
@@ -98,7 +98,8 @@ def build_lab(days):
         safe("Space quota", lambda: card("Space quota", quota_chart(group_quotas(val(d, "st")), "used", "quota", size) + quota_note)),
         safe("File-count quota", lambda: card("File-count quota", quota_chart(group_quotas(val(d, "st")), "files", "fquota", count))),
         safe(near_title, lambda: card(near_title,
-             usage_chart(val(d, "st")["breakdown"], "nearline", val(d, "st")["groups"], colors, True) + legend(users, True))),
+             usage_chart(val(d, "st")["breakdown"], "nearline", val(d, "st")["groups"], colors, True) + legend(users, True)
+             + nearline_note(scans, val(d, "st")["quotas"], val(d, "st")["groups"]))),
         safe(state_title, lambda: card(state_title, nearline_state_chart(scans, val(d, "st")["groups"], val(d, "st").get("nightly_near")), full=True)),
         safe("Files not yet on tape", pending_fold),
         section("Compute"),

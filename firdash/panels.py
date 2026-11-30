@@ -239,6 +239,26 @@ def nearline_state_chart(scans, groups, nightly=None):
     return html
 
 
+def nearline_note(scans, quotas, groups):
+    """One line per group tying the by-user chart to the Space quota: solid = on disk (what the quota counts),
+    hatched = on tape (free of the quota); the gap to the live quota is what the scan could not enter."""
+    parts = []
+    for g in groups:
+        sc = scans.get(g)
+        q = next((q for q in quotas if q["label"] == f"{g} /nearline"), None)
+        if not sc:
+            continue
+        tape = sc["states"].get("On tape", {}).get("bytes", 0)
+        disk = sc["bytes"] - tape
+        line = f"{g}: on disk {size(disk)} (solid) + on tape {size(tape)} (hatched) = {size(sc['bytes'])}"
+        if q:
+            line += f"; the Space quota counts the disk part only and reads {size(q['used'])}"
+            if q["used"] > disk * 1.02:
+                line += f", the {size(q['used'] - disk)} difference sits in folders the scan cannot enter"
+        parts.append(line)
+    return f'<p class="muted">{esc(". ".join(parts))}.</p>' if parts else ""
+
+
 def pending_tape_table(scans, groups):
     """Folders (two levels) holding files not yet safely on tape, biggest first: (row_count, total_bytes, html)."""
     rows = [[f"{g}/{f}", u, st, f"{n:,}", size(b)] for g in groups for f, u, st, n, b in (scans.get(g) or {}).get("pending", [])]

@@ -20,6 +20,13 @@ class NearlineScanPanelTests(unittest.TestCase):
         self.assertIn("def-a: yaw · nightly stats list 5.0 TiB, this scan sees 4.0 TiB (80%)", html)
         self.assertIn("No nearline scan yet", p.nearline_state_chart({"def-a": None}, ["def-a"]))
 
+    def test_nearline_note_ties_scan_to_quota(self):
+        q = [{"label": "def-a /nearline", "used": 2.5 * 2**40, "quota": 279 * 2**40, "files": 4, "fquota": 5000}]
+        html = p.nearline_note({"def-a": SCAN}, q, ["def-a"])
+        self.assertIn("def-a: on disk 2.0 TiB (solid) + on tape 2.0 TiB (hatched) = 4.0 TiB", html)
+        self.assertIn("reads 2.5 TiB, the 512 GiB difference sits in folders the scan cannot enter", html)
+        self.assertEqual(p.nearline_note({"def-a": None}, q, ["def-a"]), "")
+
     def test_pending_table_lists_folders_biggest_first(self):
         n, total, html = p.pending_tape_table({"def-a": SCAN}, ["def-a"])
         self.assertEqual((n, total), (1, 2**40))
