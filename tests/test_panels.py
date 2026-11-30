@@ -19,6 +19,7 @@ class NearlineScanPanelTests(unittest.TestCase):
         self.assertIn("<td>25.0%</td>", html)
         self.assertIn("def-a: yaw · nightly stats list 5.0 TiB, this scan sees 4.0 TiB (80%)", html)
         self.assertIn("No nearline scan yet", p.nearline_state_chart({"def-a": None}, ["def-a"]))
+        self.assertIn("bin/firdash-refresh-stats</code>", html)                     # the refresh command is on the card
 
     def test_nearline_note_ties_scan_to_quota(self):
         q = [{"label": "def-a /nearline", "used": 2.5 * 2**40, "quota": 279 * 2**40, "files": 4, "fquota": 5000}]

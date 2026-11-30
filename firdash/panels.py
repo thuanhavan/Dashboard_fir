@@ -204,6 +204,11 @@ STATE_HELP = {"On disk": "copied in, no tape copy yet", "Archiving in progress":
               "On tape": "disk copy released; free of the disk quota"}
 
 
+REFRESH_CMD = "/project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard/bin/firdash-refresh-stats"
+REFRESH_NOTE = (f'<p class="muted">To refresh the nearline charts: log in to Fir with SSH (a login node) and run '
+                f'<code>{REFRESH_CMD}</code> (1 to 5 min). The dashboard itself runs on compute nodes, which cannot see /nearline.</p>')
+
+
 def nearline_state_chart(scans, groups, nightly=None):
     """One stacked bar per group: how much of /nearline is in each HSM state (TiB), with a share table and the
     folders the scan could not enter. scans = {group: scan dict | None} from collectors.nearline_scan();
@@ -226,7 +231,7 @@ def nearline_state_chart(scans, groups, nightly=None):
                 seen = f" · nightly stats list {size(nightly[g])}, this scan sees {size(scan['bytes'])} ({100 * scan['bytes'] / nightly[g]:.0f}%)"
             notes.append(f"{g}: {', '.join(scan['unreadable'])}{seen}")
     if not rows:
-        return '<p class="muted">No nearline scan yet: it runs on a login node (bin/firdash-refresh-stats, nightly by cron).</p>'
+        return '<p class="muted">No nearline scan yet.</p>' + REFRESH_NOTE
     xmax = max(sum(seg[0] for seg in segs) for _, segs, _ in rows) or 1.0
     step = nice_step(xmax)
     xmax = step * -(-xmax // step)
@@ -236,7 +241,7 @@ def nearline_state_chart(scans, groups, nightly=None):
     if notes:
         html += (f'<p class="muted">Folders the scan could not enter, so their files are missing here and in the by-user chart '
                  f'(their owners can fix that with chmod g+rX): {esc("; ".join(notes))}.</p>')
-    return html
+    return html + REFRESH_NOTE
 
 
 def nearline_note(scans, quotas, groups):

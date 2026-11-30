@@ -131,7 +131,7 @@ select{{background:var(--page);color:var(--ink);border:1px solid var(--border);b
 .kpi-b .s{{display:block;font-size:11.5px;color:var(--muted);line-height:1.3}}
 .kpi-b .meter{{margin-top:auto}}
 .kpi-b b{{display:block;font-size:24px;font-weight:600;margin-top:2px;white-space:nowrap}}
-.kpi-b.crit b{{color:#e66767}} .kpi-b.warn b{{color:{WARN}}} .kpi-b.good b{{color:{GOOD}}} .muted{{color:var(--muted);font-size:13px}}
+.kpi-b.crit b{{color:#e66767}} .kpi-b.warn b{{color:{WARN}}} .kpi-b.good b{{color:{GOOD}}} .muted{{color:var(--muted);font-size:13px}} .muted code{{font-size:12px;color:var(--ink2);user-select:all}}
 .meter{{position:relative;height:6px;background:var(--track);border-radius:3px;margin-top:8px}} .meter.none{{visibility:hidden}}
 .meter div{{height:100%;border-radius:3px}} .meter i{{position:absolute;top:-2px;width:1px;height:10px;background:{CRIT}}}
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:16px;align-items:stretch}}
