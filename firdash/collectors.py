@@ -235,16 +235,18 @@ def scan_nearline(group):
     return summarise_scan(group, recs, unreadable)
 
 
-def nearline_scan(group):
-    """Live scan on a login node (saved for the compute nodes), else the newest saved scan; None without either."""
-    name = f"nearline-scan-{group}.json"
-    try:
-        scan = scan_nearline(group)
-    except (OSError, subprocess.SubprocessError, ValueError):
-        scan = None
+def refresh_nearline_scan(group):
+    """Run scan_nearline() and save it for every node (bin/firdash-refresh-stats, nightly by cron on a login node).
+    Not part of a page build: a scan can take minutes when the metadata servers are busy."""
+    scan = scan_nearline(group)
     if scan:
-        _save_stats(name, scan)
-        return scan
+        _save_stats(f"nearline-scan-{group}.json", scan)
+    return scan
+
+
+def nearline_scan(group):
+    """The newest saved scan for the group, or None."""
+    name = f"nearline-scan-{group}.json"
     best = None
     for d in STATS_DIRS:
         try:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Scan /nearline for your groups (owner, size and tape state of every file) and refresh the shared copies in
-var/stats/ of this repo (the scan plus the nightly robinhood stats).
+"""Scan /nearline for your groups (owner, size and tape state of every file; one to five minutes) and refresh the
+shared copies in var/stats/ of this repo (the scan plus the nightly robinhood stats). Pages never scan themselves.
 
 Run on a login node, where /nearline is mounted; JupyterHub sessions on compute nodes read the copy.
 Daily cron on login1 (Alliance writes the files at about 01:00 Fir time):
@@ -18,6 +18,10 @@ if not os.path.isdir("/nearline/.stats"):
     sys.exit("/nearline is not mounted here; run this on a login node.")
 done = []
 for g in c.groups():
+    try:
+        c.refresh_nearline_scan(g)
+    except Exception as e:  # noqa: BLE001 - keep the robinhood copy fresh even if the scan fails
+        print(f"{g}: nearline scan failed: {e}", file=sys.stderr)
     d = c.fs_stats("nearline", g)
     if d["stats"]:
         sc = d.get("scan")

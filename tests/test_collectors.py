@@ -155,6 +155,18 @@ class NearlineScanTests(unittest.TestCase):
         with mock.patch.object(c, "fs_stats", lambda fs, g: {"stats": entries, "source": "scan"}):
             self.assertEqual(c.user_breakdown("nearline", "g"), {"me": {"disk": 70.0, "tape": 10.0, "files": 3}, "you": {"disk": 70.0, "tape": 0.0, "files": 2}})
 
+    def test_nearline_scan_reads_newest_saved_copy_only(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+            for d, t in ((d1, "2026-11-20 03:00"), (d2, "2026-11-27 03:00")):
+                with open(os.path.join(d, "nearline-scan-g.json"), "w") as f:
+                    json.dump({"time": t, "files": 1}, f)
+            with mock.patch.object(c, "STATS_DIRS", [d1, d2]), mock.patch.object(c, "scan_nearline", side_effect=AssertionError("must not scan")):
+                self.assertEqual(c.nearline_scan("g")["time"], "2026-11-27 03:00")
+            with mock.patch.object(c, "STATS_DIRS", [d1, d2]), mock.patch.object(c, "scan_nearline", return_value={"time": "2026-11-30 03:00", "files": 2}):
+                c.refresh_nearline_scan("g")
+                self.assertEqual(c.nearline_scan("g")["time"], "2026-11-30 03:00")
+
     def test_fs_stats_prefers_scan_for_nearline(self):
         sc = c.summarise_scan("g", [("f", "me", 7, "On disk")], set(), now="2026-11-27 15:00")
         with mock.patch.object(c, "nearline_scan", lambda g: sc), mock.patch("builtins.open", side_effect=OSError):
