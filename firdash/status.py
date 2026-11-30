@@ -4,11 +4,18 @@ from . import collectors as c
 from .cache import CACHE_TTL, STORAGE_TTL, cached
 from .charts import esc
 
-LINKS = [("Stop / start my server", "https://jupyterhub.fir.alliancecan.ca/hub/home"),
-         ("Alliance system status", "https://status.alliancecan.ca"),
-         ("Fir documentation", "https://docs.alliancecan.ca/wiki/Fir"),
-         ("Support ticket (email)", "mailto:support@tech.alliancecan.ca"),
-         ("Dashboard setup", "https://fir.gaig.ca")]
+def links():
+    """Sidebar links, most used first. The JupyterLab one is per user (a Terminal there is the quickest way to run
+    the nearline refresh or check a job)."""
+    return [("Stop / start my server", "https://jupyterhub.fir.alliancecan.ca/hub/home"),
+            ("JupyterLab (terminal, files)", f"https://jupyterhub.fir.alliancecan.ca/user/{c.USER}/lab"),
+            ("Alliance system status", "https://status.alliancecan.ca"),
+            ("Fir documentation", "https://docs.alliancecan.ca/wiki/Fir"),
+            ("Nearline (tape) guide", "https://docs.alliancecan.ca/wiki/Using_nearline_storage"),
+            ("Globus file transfer", "https://app.globus.org"),
+            ("Dashboard setup", "https://fir.gaig.ca"),
+            ("Dashboard code and issues", "https://github.com/thuanhavan/Dashboard_fir"),
+            ("Support ticket (email)", "mailto:support@tech.alliancecan.ca")]
 
 
 def when(t):
@@ -51,5 +58,5 @@ def build_status():
     return ('<div class="side"><h4>Fir status</h4><dl>'
             + "".join(f'<dt>{esc(k)}</dt><dd class="{cls}">{esc(v)}</dd>' for k, v, cls in rows)
             + '</dl><h4>Links</h4><ul>'
-            + "".join(f'<li><a href="{u}" target="_blank" rel="noopener">{esc(t)}</a></li>' for t, u in LINKS)
+            + "".join(f'<li><a href="{u}" target="_blank" rel="noopener">{esc(t)}</a></li>' for t, u in links())
             + '</ul></div>')
