@@ -163,23 +163,12 @@ def refresh_all():
         _refresh_async(key)
 
 
-STARTED_WITH = code_version()
-
-
-def code_changed():
-    """True when the repo's git HEAD differs from the one this process started with (someone pulled new code)."""
-    now = code_version()
-    return now not in ("?", STARTED_WITH)
-
-
 def keep_fresh():
-    """Daemon thread, every CACHE_TTL seconds: re-exec when the code on disk has changed (so nobody has to
-    press restart after an update), otherwise rebuild every cached page on the same clock as the page reload."""
+    """Daemon thread: refresh_all() every CACHE_TTL seconds, on the same clock as the page reload.
+    New code is picked up only through the restart link (the maintainer's choice: no unasked restarts)."""
     def loop():
         while True:
             time.sleep(CACHE_TTL)
-            if code_changed():
-                reexec()
             refresh_all()
     threading.Thread(target=loop, daemon=True).start()
 
