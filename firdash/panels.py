@@ -85,7 +85,7 @@ def kpi(icon, title, sub, value, cls="", bar=None):
         meter = (f'<div class="meter"><div style="width:{min(bar, 100):.0f}%;background:{status_fill(bar)}"></div>'
                  f'<i style="left:95%"></i></div>')
     return (f'<div class="kpi"><div class="kpi-h" title="{esc(title)}">{icon} {esc(title)}</div>'
-            f'<div class="kpi-b {cls}"><span title="{esc(sub)}">{esc(sub)}</span><b>{value}</b>{meter}</div></div>')
+            f'<div class="kpi-b {cls}"><span class="s" title="{esc(sub)}">{esc(sub)}</span><b>{value}</b>{meter}</div></div>')
 
 
 def level(p):

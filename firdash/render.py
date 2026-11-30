@@ -126,9 +126,9 @@ select{{background:var(--page);color:var(--ink);border:1px solid var(--border);b
 @keyframes fade{{0%,100%{{opacity:.3}}50%{{opacity:1}}}}
 @media (prefers-reduced-motion:reduce){{.live{{animation:fade 3s ease-in-out infinite}}}}
 .kpi{{display:flex;flex-direction:column}}
-.kpi-h{{background:var(--head);border-radius:6px;padding:7px 12px;font-size:13px;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.kpi-h{{background:var(--head);border-radius:6px;padding:6px 12px;font-size:13px;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .kpi-b{{flex:1;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:6px;padding:8px 12px;background:var(--surface)}}
-.kpi-b span{{display:block;font-size:11.5px;color:var(--muted);line-height:1.3;min-height:2.6em}}
+.kpi-b .s{{display:block;font-size:11.5px;color:var(--muted);line-height:1.3}}
 .kpi-b .meter{{margin-top:auto}}
 .kpi-b b{{display:block;font-size:24px;font-weight:600;margin-top:2px;white-space:nowrap}}
 .kpi-b.crit b{{color:#e66767}} .kpi-b.warn b{{color:{WARN}}} .kpi-b.good b{{color:{GOOD}}} .muted{{color:var(--muted);font-size:13px}}

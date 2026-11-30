@@ -247,7 +247,7 @@ class ShellTests(unittest.TestCase):
         self.assertIn('<option value="7" selected>', html)
         self.assertIn('href="restart"', html)
         self.assertIn("if(document.getElementById('zoom')){due=true;return;}", html)   # no reload while a chart is enlarged
-        self.assertIn('<span title="now · 12 running jobs">now · 12 running jobs</span>', html)  # full text as tooltip
+        self.assertIn('<span class="s" title="now · 12 running jobs">now · 12 running jobs</span>', html)  # full text as tooltip
         self.assertIn("Queue wait per day · hours · last 7 d", html7)
 
     def test_static_me_page(self):
