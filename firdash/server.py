@@ -84,6 +84,12 @@ font-family:system-ui,sans-serif}} .b{{text-align:center;max-width:480px;line-he
 This page checks again every 3 seconds. Code {version}.</div></div></body></html>"""
 
 
+def reexec():
+    """Start the dashboard again in this very process: current code from PYTHONPATH, same arguments, same pid.
+    The listening socket is not inherited (Python sockets are non-inheritable), so the new process re-creates it."""
+    os.execv(sys.executable, [sys.executable, "-m", "firdash", *sys.argv[1:]])
+
+
 def page(query):
     """Rendered page per normalised (page, days). Never blocks: a page not built yet returns a small "building"
     page (auto-refreshing) while the build runs in the background; a page older than CACHE_TTL is served as is
@@ -247,9 +253,11 @@ def main():
                 if not self.authed():
                     self.send(401, LOGIN.format(err=""))
                     return
-                # Schedule the exit before answering: the proxy may drop the connection as soon as it sees the
-                # redirect, and a failed write must not cancel the restart.
-                threading.Timer(0.5, os._exit, (0,)).start()
+                # Replace this process with a fresh one (same pid, same socket path) half a second after answering.
+                # Jupyter Server Proxy does not restart a process that exits, so exiting would leave a dead
+                # dashboard; exec keeps the proxy's process record valid. Scheduled before the answer because
+                # the proxy may drop the connection on seeing the redirect, and a failed write must not cancel it.
+                threading.Timer(0.5, reexec).start()
                 self.send(303, "", [("Location", "./")])
                 return
             if path != "/":

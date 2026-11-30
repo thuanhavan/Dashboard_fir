@@ -306,6 +306,12 @@ class ShellTests(unittest.TestCase):
         self.assertTrue(ids)
 
 
+    def test_reexec_restarts_the_same_module_with_the_same_arguments(self):
+        from firdash import server
+        with mock.patch.object(server.os, "execv") as ex, mock.patch.object(server.sys, "argv", ["x/__main__.py", "--socket", "/tmp/s"]):
+            server.reexec()
+        ex.assert_called_once_with(server.sys.executable, [server.sys.executable, "-m", "firdash", "--socket", "/tmp/s"])
+
     def test_refresh_all_rebuilds_every_cached_page(self):
         from firdash import server
         self.addCleanup(server._cache.clear)
