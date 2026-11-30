@@ -60,7 +60,7 @@ def safe(title, thunk):
 
 def card(title, body, span=1, full=False):
     col = "1/-1" if full else f"span {span}"
-    return f'<section class="card" style="grid-column:{col}"><h3>{esc(title)}</h3>{body}</section>'
+    return f'<section class="card{" wide" if full else ""}" style="grid-column:{col}"><h3>{esc(title)}</h3>{body}</section>'
 
 
 LIVE_DOT = '<span class="live" title="jobs running now"></span>'
@@ -150,12 +150,19 @@ def quota_chart(quotas, key, qkey, fmt):
 
 
 def usage_chart(breakdown, fs, groups, colors, tape):
-    """One stacked bar per group: who uses the space (tape-only hatched when tape=True)."""
-    keys = sorted((k for k in breakdown if k[0] == fs and k[1] in groups), key=lambda k: c.group_rank(k[1]))
+    """One stacked bar per group for one filesystem (kept for the Me page and tests)."""
+    return storage_by_user_chart(breakdown, groups, colors, (fs,), label_fs=False)
+
+
+def storage_by_user_chart(breakdown, groups, colors, fss=("project", "nearline"), label_fs=True):
+    """One stacked bar per group and filesystem (/project rows first, then /nearline): who owns how much.
+    Tape-only data on /nearline is hatched."""
+    keys = sorted((k for k in breakdown if k[0] in fss and k[1] in groups), key=lambda k: (fss.index(k[0]), c.group_rank(k[1])))
     totals = [sum(v["disk"] + v["tape"] for v in breakdown[k].values()) for k in keys]
     xmax = max(totals + [1])
     rows = []
     for k, tot in zip(keys, totals):
+        tape = k[0] == "nearline"
         segs, other = [], 0.0
         for u, v in sorted(breakdown[k].items(), key=lambda kv: (kv[0] != c.USER, -(kv[1]["disk"] + kv[1]["tape"]))):
             t = v["disk"] + v["tape"]
@@ -171,10 +178,12 @@ def usage_chart(breakdown, fs, groups, colors, tape):
                 segs.append((t, colors[u], f"{u}: {size(t)}", False, sub))
         if other:
             segs.append((other, OTHER, f"other users: {size(other)}", False, None))
-        rows.append((k[1], segs, f'<tspan class="strong">{size(tot)}</tspan>'))
+        rows.append((f"{k[1]} /{k[0]}" if label_fs else k[1], segs, f'<tspan class="strong">{size(tot)}</tspan>'))
+    if not rows:
+        return '<p class="muted">No per-user storage data.</p>'
     step = max(5, round(xmax / 2**40 / 4 / 5) * 5)
     ticks = [t * 2**40 for t in range(0, int(xmax / 2**40) + 1, step)]
-    return bars(rows, xmax, ticks, lambda t: f"{t / 2**40:.0f}", sublabels=True, row_h=30, value_w=90)
+    return bars(rows, xmax, ticks, lambda t: f"{t / 2**40:.0f}", sublabels=True, row_h=30, value_w=90, label_w=170)
 
 
 def my_share_chart(breakdown, quotas):
@@ -207,6 +216,30 @@ STATE_HELP = {"On disk": "copied in, no tape copy yet", "Archiving in progress":
 REFRESH_CMD = "/project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard/bin/firdash-refresh-stats"
 REFRESH_NOTE = (f'<p class="muted">To refresh the nearline charts: log in to Fir with SSH (a login node) and run '
                 f'<code>{REFRESH_CMD}</code> (1 to 5 min). The dashboard itself runs on compute nodes, which cannot see /nearline.</p>')
+
+
+def scan_notes(scans, groups, nightly=None):
+    """Folders the nearline scan could not enter, with the nightly-vs-scan totals, plus the refresh command."""
+    nightly = nightly or {}
+    notes = []
+    for g in groups:
+        scan = scans.get(g)
+        if scan and scan.get("unreadable"):
+            seen = ""
+            if nightly.get(g):
+                seen = f" · nightly stats list {size(nightly[g])}, this scan sees {size(scan['bytes'])} ({100 * scan['bytes'] / nightly[g]:.0f}%)"
+            notes.append(f"{g}: {', '.join(scan['unreadable'])}{seen}")
+    html = ""
+    if notes:
+        html = (f'<p class="muted">/nearline folders the scan could not enter, so their files are missing here '
+                f'(their owners can fix that with chmod g+rX): {esc("; ".join(notes))}.</p>')
+    return html + REFRESH_NOTE
+
+
+def usage_month_pair(usage, colors):
+    """CPU core-hours and GPU-hours per month side by side in one card."""
+    return ('<div class="pair"><div><div class="flab">CPU core-hours</div>' + usage_month_chart(usage, "cpu", colors)
+            + '</div><div><div class="flab">GPU-hours</div>' + usage_month_chart(usage, "gpu", colors) + '</div></div>')
 
 
 def nearline_state_chart(scans, groups, nightly=None):

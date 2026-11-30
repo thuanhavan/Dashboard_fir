@@ -61,12 +61,17 @@ class LabPageTests(unittest.TestCase):
     def test_lab_has_six_kpis_and_all_cards(self):
         kpis, grid, alerts, colors = self.run_lab()
         self.assertEqual(kpis.count('class="kpi"'), 6)
-        for title in ("Space quota", "File-count quota", "/project by user (TiB) · nightly stats, may lag recent moves", "/nearline by user (TiB) · disk + tape · nightly stats · copy of 2026-11-25",
-                      "/nearline by state (TiB) · nightly stats · copy of 2026-11-25", "Files not yet on tape · 0 folders · 0 KiB",
-                      "CPU core-hours per month by member", "GPU-hours per month by member", "Queue wait per week · hours · last 30 d",
+        for title in ("Space quota", "File-count quota",
+                      "Storage by user (TiB) · /project: nightly stats, may lag · copy of 2026-11-25 · /nearline: disk + tape, nightly stats · copy of 2026-11-25",
+                      "Files not yet on tape · 0 folders · 0 KiB",
+                      "Compute hours per month by member · CPU core-hours and GPU-hours", "Queue wait per week · hours · last 30 d",
                       "Fairshare · cluster cores now", "Running and pending now by member · cores", "Jobs finished per day · all members · last 30 d",
-                      "Completed jobs by member · last 30 d", "Resource efficiency by member · last 30 d · 1 jobs"):
+                      "Resource efficiency by member · last 30 d"):
             self.assertIn(title, grid, title)
+        self.assertNotIn("Completed jobs by member", grid)
+        self.assertNotIn("/nearline by state", grid)
+        self.assertNotIn("Nightly stats · Alliance", grid)           # the Lab page has no separate nightly section any more
+        self.assertLess(grid.index("def-a /project</text>"), grid.index("def-a /nearline</text>"))   # /project rows first
         self.assertNotIn("Problem jobs", grid)                       # the Lab page names nobody for failed jobs
         self.assertIn("otheruser: 96 cores · 3 GPU in 12 running jobs", grid)
         self.assertIn("def-a + def-b · 131.0 / 181.9 TiB", kpis)  # /project tiles add up every group
@@ -80,7 +85,7 @@ class LabPageTests(unittest.TestCase):
         scan = {"time": "2026-11-27 03:00", "group": "def-a", "files": 1, "bytes": 2**40, "unreadable": [],
                 "states": {"On disk": {"files": 1, "bytes": 2**40}}, "users": {}, "pending": [["x", "me", "On disk", 1, 2**40]]}
         kpis, grid, alerts, colors = self.run_lab(storage=lambda: {**ST, "scans": {"def-a": scan}})
-        self.assertIn("/nearline by user (TiB) · disk + tape · our scan of 2026-11-27 03:00", grid)
+        self.assertIn("/nearline: disk + tape, our scan of 2026-11-27 03:00", grid)
         self.assertIn("Files not yet on tape · 1 folders · 1.0 TiB", grid)
         self.assertIn("2.0 h", kpis)                                  # median of [1800 s, 7200 s] picks index 1 -> 7200 s
         self.assertEqual(alerts, [])
@@ -110,7 +115,7 @@ class LabPageTests(unittest.TestCase):
     def test_lab_survives_storage_failure(self):
         kpis, grid, alerts, colors = self.run_lab(storage=boom(OSError("lfs hung")))
         self.assertIn("no data · OSError: lfs hung", grid)
-        self.assertIn("CPU core-hours per month by member", grid)
+        self.assertIn("Compute hours per month by member", grid)
         self.assertEqual(alerts, [])
         self.assertIn("no data", kpis.split("/project space</div>")[1].split("</div></div>")[0])
 
