@@ -138,7 +138,8 @@ def _fs_stats(fs, group):
         # Our own per-file scan beats the nightly robinhood numbers whenever one exists
         scan = nearline_scan(group)
         if scan:
-            data.update(stats=scan_entries(scan), asof=scan["time"][:10], source="scan", scan=scan)
+            nightly = sum(e.get("size", 0) for e in data["stats"] if e.get("uid") != "root")
+            data.update(stats=scan_entries(scan), asof=scan["time"][:10], source="scan", scan=scan, nightly_bytes=nightly)
     return data
 
 

@@ -14,10 +14,10 @@ SCAN = {"time": "2026-11-27 03:00", "group": "def-a", "files": 4, "bytes": 4 * 2
 
 class NearlineScanPanelTests(unittest.TestCase):
     def test_state_chart_shows_shares_and_unreadable_folders(self):
-        html = p.nearline_state_chart({"def-a": SCAN, "def-b": None}, ["def-a", "def-b"])
+        html = p.nearline_state_chart({"def-a": SCAN, "def-b": None}, ["def-a", "def-b"], {"def-a": 5 * 2**40})
         self.assertIn("On tape: 2.0 TiB · 2 files · 50%", html)
         self.assertIn("<td>25.0%</td>", html)
-        self.assertIn("could not enter (not counted): def-a: yaw", html)
+        self.assertIn("def-a: yaw · nightly stats list 5.0 TiB, this scan sees 4.0 TiB (80%)", html)
         self.assertIn("No nearline scan yet", p.nearline_state_chart({"def-a": None}, ["def-a"]))
 
     def test_pending_table_lists_folders_biggest_first(self):

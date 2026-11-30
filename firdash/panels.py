@@ -203,9 +203,11 @@ STATE_HELP = {"On disk": "copied in, no tape copy yet", "Archiving in progress":
               "On tape": "disk copy released; free of the disk quota"}
 
 
-def nearline_state_chart(scans, groups):
+def nearline_state_chart(scans, groups, nightly=None):
     """One stacked bar per group: how much of /nearline is in each HSM state (TiB), with a share table and the
-    folders the scan could not enter. scans = {group: scan dict | None} from collectors.nearline_scan()."""
+    folders the scan could not enter. scans = {group: scan dict | None} from collectors.nearline_scan();
+    nightly = {group: bytes the nightly robinhood stats list}, shown so the reader sees what the scan misses."""
+    nightly = nightly or {}
     rows, tables, notes = [], [], []
     for g in groups:
         scan = scans.get(g)
@@ -218,7 +220,10 @@ def nearline_state_chart(scans, groups):
         tables += [[g, name, f"{st['files']:,}", size(st["bytes"]), f"{100 * st['bytes'] / tot:.1f}%", STATE_HELP[name]]
                    for name, st in scan["states"].items() if st["files"]]
         if scan.get("unreadable"):
-            notes.append(f"{g}: {', '.join(scan['unreadable'])}")
+            seen = ""
+            if nightly.get(g):
+                seen = f" · nightly stats list {size(nightly[g])}, this scan sees {size(scan['bytes'])} ({100 * scan['bytes'] / nightly[g]:.0f}%)"
+            notes.append(f"{g}: {', '.join(scan['unreadable'])}{seen}")
     if not rows:
         return '<p class="muted">No nearline scan yet: it runs on a login node (bin/firdash-refresh-stats, nightly by cron).</p>'
     xmax = max(sum(seg[0] for seg in segs) for _, segs, _ in rows) or 1.0
@@ -228,7 +233,8 @@ def nearline_state_chart(scans, groups):
     html += legend([(name, col) for name, col in STATE_COLORS.items()])
     html += table(["Group", "State", "Files", "Size", "Share", "Meaning"], tables)
     if notes:
-        html += f'<p class="muted">Folders the scan could not enter (not counted): {esc("; ".join(notes))}.</p>'
+        html += (f'<p class="muted">Folders the scan could not enter, so their files are missing here and in the by-user chart '
+                 f'(their owners can fix that with chmod g+rX): {esc("; ".join(notes))}.</p>')
     return html
 
 

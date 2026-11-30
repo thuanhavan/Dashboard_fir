@@ -103,7 +103,7 @@ def build_lab(days):
              + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project"))),
         safe(near_title, lambda: card(near_title,
              usage_chart(val(d, "st")["breakdown"], "nearline", val(d, "st")["groups"], colors, True) + legend(users, True))),
-        safe(state_title, lambda: card(state_title, nearline_state_chart(scans, val(d, "st")["groups"]), full=True)),
+        safe(state_title, lambda: card(state_title, nearline_state_chart(scans, val(d, "st")["groups"], val(d, "st").get("nightly_near")), full=True)),
         safe("Files not yet on tape", pending_fold),
         section("Compute"),
         safe("CPU core-hours per month by member", lambda: card("CPU core-hours per month by member",
