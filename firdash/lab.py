@@ -2,7 +2,7 @@
 from . import collectors as c
 from . import cache
 from .cache import CACHE_TTL, STORAGE_TTL, cached
-from .charts import GOOD, OTHER, SERIES, count, legend, size
+from .charts import GOOD, OTHER, SERIES, count, legend, pair, size
 from .panels import (LIVE_DOT, efficiency_card, nearline_state_chart, pending_tape_table, queue_now_chart, section, stats_lag_note,
                      without_sessions, EMPTY_ST, card, extend_colors, fairshare_chart, fold, gather, hours_text, jobs_per_day, kpi, level,
                      member_chart, month_label, nodes_chart, ok, pct, quota_chart, queue_wait_chart,
@@ -26,7 +26,7 @@ def combined(rows):
 
 def quota_kpi(icon, title, q, key, qkey, fmt):
     p = pct(q, key, qkey)
-    return kpi("⚠" if p >= 95 else icon, title, f"{q['label']} · {fmt(q[key])} / {fmt(q[qkey])}",
+    return kpi("⚠" if p >= 95 else icon, title, f"{q['label']} · {pair(q[key], q[qkey], fmt)}",
                f"{p:.0f}%", level(p), p)
 
 
@@ -120,6 +120,6 @@ def build_lab(days):
         section("Nightly stats · Alliance's robinhood scan, can lag by weeks"),
         safe("/project by user (TiB)", lambda: card("/project by user (TiB) · nightly stats, may lag recent moves",
              usage_chart(val(d, "st")["breakdown"], "project", val(d, "st")["groups"], colors, False) + legend(users)
-             + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project"), full=True)),
+             + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project"))),
     ])
     return "".join(k), grid, alerts, colors

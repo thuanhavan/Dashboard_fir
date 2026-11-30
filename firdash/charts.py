@@ -19,6 +19,16 @@ def size(b):
     return f"{b / 2**20:.1f} MiB" if b >= 2**20 else f"{b / 2**10:.0f} KiB"
 
 
+def pair(a, b, fmt):
+    """'131.0 / 181.9 TiB' instead of '131.0 TiB / 181.9 TiB': the unit once when both values share it."""
+    fa, fb = fmt(a), fmt(b)
+    ua = fa.rsplit(" ", 1)[-1] if " " in fa else (fa[-1] if fa and fa[-1] in "KMB" else "")
+    ub = fb.rsplit(" ", 1)[-1] if " " in fb else (fb[-1] if fb and fb[-1] in "KMB" else "")
+    if ua and ua == ub:
+        return f"{fa[:-len(ua)].rstrip()} / {fb}"
+    return f"{fa} / {fb}"
+
+
 def count(n):
     if n >= 1e9:
         return f"{n / 1e9:.2f}B"

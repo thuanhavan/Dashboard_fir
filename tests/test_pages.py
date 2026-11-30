@@ -69,9 +69,9 @@ class LabPageTests(unittest.TestCase):
             self.assertIn(title, grid, title)
         self.assertNotIn("Problem jobs", grid)                       # the Lab page names nobody for failed jobs
         self.assertIn("otheruser: 96 cores · 3 GPU in 12 running jobs", grid)
-        self.assertIn("def-a + def-b · 131.0 TiB / 181.9 TiB", kpis)  # /project tiles add up every group
+        self.assertIn("def-a + def-b · 131.0 / 181.9 TiB", kpis)  # /project tiles add up every group
         files_tile = kpis.split("/project files</div>")[1].split("</div></div>")[0]
-        self.assertIn("def-a + def-b · 1.74M / 2.50M", files_tile)
+        self.assertIn("def-a + def-b · 1.74 / 2.50M", files_tile)
         self.assertIn("69%", files_tile)
         self.assertIn('text-anchor="middle">53,600</text>', grid)   # November total printed on top of its column
         self.assertIn("now · 12 running jobs", kpis)

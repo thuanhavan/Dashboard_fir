@@ -124,6 +124,11 @@ class BreakdownTests(unittest.TestCase):
             with mock.patch.object(c, "STATS_DIRS", ["/proc/no-such-dir", home]):
                 self.assertTrue(c._save_stats("x.json", {}).startswith(home))
         self.assertEqual((size(1_541_477), size(3 * 2**30), size(500)), ("1.5 MiB", "3 GiB", "0 KiB"))
+        from firdash.charts import pair, count
+        self.assertEqual(pair(131 * 2**40, 181.9 * 2**40, size), "131.0 / 181.9 TiB")
+        self.assertEqual(pair(875 * 2**30, 17.3 * 2**40, size), "875 GiB / 17.3 TiB")
+        self.assertEqual(pair(1.74e6, 2.5e6, count), "1.74 / 2.50M")
+        self.assertEqual(pair(846, 5000, count), "846 / 5,000")
 
     def test_removed_collectors_are_gone(self):
         for name in ("group_jobs", "filesystems", "arrays", "reservations", "pending_lab"):

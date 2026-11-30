@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import collectors as c
 from .collectors import SIZE_LIMIT
-from .charts import CRIT, GOOD, OTHER, SERIES, WARN, bars, columns, count, esc, legend, line, nice_step, size, status_fill
+from .charts import CRIT, GOOD, OTHER, SERIES, WARN, bars, columns, count, esc, legend, line, nice_step, pair, size, status_fill
 
 BAD_STATES = ("FAILED", "TIMEOUT", "OUT_OF_MEMORY", "NODE_FAIL")   # ended early; a cancel is a choice, not a problem
 EMPTY_ST = {"groups": [], "quotas": [], "breakdown": {}, "asof": None, "scans": {}}
@@ -101,7 +101,7 @@ def quota_tile(q, title=None, note=None):
     """KPI for one quota row: whichever of space / files is fuller."""
     sp, fp = pct(q), pct(q, "files", "fquota")
     which, p = ("space", sp) if sp >= fp else ("files", fp)
-    sub = f"{size(q['used'])} / {size(q['quota'])}" if which == "space" else f"{count(q['files'])} / {count(q['fquota'])} files"
+    sub = pair(q["used"], q["quota"], size) if which == "space" else f"{pair(q['files'], q['fquota'], count)} files"
     return kpi("⚠" if p >= 95 else "▤", title or q["label"], f"{which} · {sub}" + (f" · {note}" if note else ""),
                f"{p:.0f}%", level(p), p)
 

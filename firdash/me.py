@@ -79,6 +79,6 @@ def build_me(days, static=False):
         safe("Problem jobs", problem_fold),
         section("Nightly stats · Alliance's robinhood scan, can lag by weeks"),
         safe("My share of group storage", lambda: card("My share of group storage · nightly stats",
-             my_share_chart(val(d, "st")["breakdown"], val(d, "st")["quotas"]), full=True)),
+             my_share_chart(val(d, "st")["breakdown"], val(d, "st")["quotas"]))),
     ])
     return "".join(k), grid, alerts, {}
