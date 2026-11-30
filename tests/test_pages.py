@@ -63,9 +63,9 @@ class LabPageTests(unittest.TestCase):
         kpis, grid, alerts, colors = self.run_lab()
         self.assertEqual(kpis.count('class="kpi"'), 6)
         for title in ("Space quota", "File-count quota",
-                      "Storage by user (TiB) · /project: nightly stats, may lag · copy of 2026-11-25 · /nearline: disk + tape, nightly stats · copy of 2026-11-25",
+                      "Storage by user · share of each quota",
                       "Files not yet on tape · 0 folders · 0 KiB",
-                      "Compute hours per month by member · CPU core-hours and GPU-hours", "Queue wait per week · hours · last 30 d",
+                      "Compute hours per month by member · CPU and GPU", "Queue wait per week · hours · last 30 d",
                       "Fairshare · cluster cores now", "Running and pending now by member · cores", "Jobs finished per day · all members · last 30 d",
                       "Resource efficiency by member · last 30 d"):
             self.assertIn(title, grid, title)
@@ -73,6 +73,13 @@ class LabPageTests(unittest.TestCase):
         self.assertNotIn("/nearline by state", grid)
         self.assertNotIn("Nightly stats · Alliance", grid)           # the Lab page has no separate nightly section any more
         self.assertLess(grid.index("def-a /project</text>"), grid.index("def-a /nearline</text>"))   # /project rows first
+        self.assertNotIn(' wide"', grid)                                                              # no full-width cards
+        self.assertIn('<div class="more"><p class="muted">Each bar is that filesystem', grid)        # detail only when enlarged
+        self.assertIn("bin/firdash-refresh-stats</code>", grid.split('<div class="more">')[1])
+        self.assertIn("of 90.9 TiB</text>", grid)                                                     # rows scaled to their quota
+        self.assertLess(grid.index("Resource efficiency by member"), grid.index("Jobs finished per day"))
+        self.assertIn('>CPU</text>', grid)                                                            # paired CPU / GPU columns
+        self.assertIn('>GPU</text>', grid)
         self.assertNotIn("Problem jobs", grid)                       # the Lab page names nobody for failed jobs
         self.assertIn("otheruser: 96 cores · 3 GPU in 12 running jobs", grid)
         self.assertIn("def-a + def-b · 131.0 / 181.9 TiB", kpis)  # /project tiles add up every group
@@ -86,7 +93,7 @@ class LabPageTests(unittest.TestCase):
         scan = {"time": "2026-11-27 03:00", "group": "def-a", "files": 1, "bytes": 2**40, "unreadable": [],
                 "states": {"On disk": {"files": 1, "bytes": 2**40}}, "users": {}, "pending": [["x", "me", "On disk", 1, 2**40]]}
         kpis, grid, alerts, colors = self.run_lab(storage=lambda: {**ST, "scans": {"def-a": scan}})
-        self.assertIn("/nearline: disk + tape, our scan of 2026-11-27 03:00", grid)
+        self.assertIn("/nearline rows: disk + tape, our scan of 2026-11-27 03:00", grid)
         self.assertIn("Files not yet on tape · 1 folders · 1.0 TiB", grid)
         self.assertIn("2.0 h", kpis)                                  # median of [1800 s, 7200 s] picks index 1 -> 7200 s
         self.assertEqual(alerts, [])

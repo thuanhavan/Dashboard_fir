@@ -2,8 +2,8 @@
 from . import collectors as c
 from . import cache
 from .cache import CACHE_TTL, STORAGE_TTL, cached
-from .charts import GOOD, OTHER, SERIES, count, legend, pair, size
-from .panels import (LIVE_DOT, efficiency_card, nearline_note, scan_notes, storage_by_user_chart, usage_month_pair, pending_tape_table, queue_now_chart, section, stats_lag_note,
+from .charts import GOOD, OTHER, SERIES, count, esc, legend, pair, size
+from .panels import (LIVE_DOT, efficiency_card, more, nearline_note, scan_notes, storage_by_user_chart, usage_month_dual, pending_tape_table, queue_now_chart, section, stats_lag_note,
                      without_sessions, EMPTY_ST, card, extend_colors, fairshare_chart, fold, gather, hours_text, jobs_per_day, kpi, level,
                      member_chart, month_label, nodes_chart, ok, pct, quota_chart, queue_wait_chart,
                      in_window, safe, usage_chart, usage_month_chart, user_colors, val)
@@ -90,22 +90,23 @@ def build_lab(days):
     scanned = min((sc["time"] for sc in scans.values() if sc), default=None)
     near_src = f"our scan of {scanned}" if scanned else "nightly stats" + (f" · copy of {st['asof']}" if st.get("asof") else "")
     proj_src = "nightly stats, may lag" + (f" · copy of {st['asof']}" if st.get("asof") and not scanned else "")
-    store_title = f"Storage by user (TiB) · /project: {proj_src} · /nearline: disk + tape, {near_src}"
-    quota_note = ('<p class="muted">Live lfs quota. /nearline counts only data still on disk, as Alliance\'s diskusage_report '
-                  'does; data already moved to tape is in the /nearline by user chart.</p>')
+    store_desc = (f'<p class="muted">Each bar is that filesystem\'s quota; colours are members. /project rows: {esc(proj_src)}. '
+                  f'/nearline rows: disk + tape, {esc(near_src)}; hatched = only on tape. The Space quota chart counts only the '
+                  'disk part of /nearline, as Alliance\'s diskusage_report does.</p>')
     grid = "".join([
         section("Storage"),
-        safe("Space quota", lambda: card("Space quota", quota_chart(group_quotas(val(d, "st")), "used", "quota", size) + quota_note)),
+        safe("Space quota", lambda: card("Space quota", quota_chart(group_quotas(val(d, "st")), "used", "quota", size))),
         safe("File-count quota", lambda: card("File-count quota", quota_chart(group_quotas(val(d, "st")), "files", "fquota", count))),
-        safe(store_title, lambda: card(store_title,
-             storage_by_user_chart(val(d, "st")["breakdown"], val(d, "st")["groups"], colors) + legend(users, True)
-             + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project")
-             + nearline_note(scans, val(d, "st")["quotas"], val(d, "st")["groups"])
-             + scan_notes(scans, val(d, "st")["groups"], val(d, "st").get("nightly_near")), full=True)),
+        safe("Storage by user", lambda: card("Storage by user · share of each quota",
+             storage_by_user_chart(val(d, "st")["breakdown"], val(d, "st")["groups"], colors, val(d, "st")["quotas"]) + legend(users, True)
+             + more(store_desc
+                    + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project")
+                    + nearline_note(scans, val(d, "st")["quotas"], val(d, "st")["groups"])
+                    + scan_notes(scans, val(d, "st")["groups"], val(d, "st").get("nightly_near"))))),
         safe("Files not yet on tape", pending_fold),
         section("Compute"),
-        safe("Compute hours per month by member", lambda: card("Compute hours per month by member · CPU core-hours and GPU-hours",
-             usage_month_pair(val(d, "usage"), colors), full=True)),
+        safe("Compute hours per month by member", lambda: card("Compute hours per month by member · CPU and GPU",
+             usage_month_dual(val(d, "usage"), colors))),
         safe("Queue wait", lambda: card(f"Queue wait per {'day' if days < 14 else 'week'} · hours · last {days} d",
              queue_wait_chart(val(d, "waits"), days))),
         safe("Fairshare · cluster cores now", lambda: card("Fairshare · cluster cores now",
@@ -113,10 +114,8 @@ def build_lab(days):
              + legend([("busy", SERIES[0]), ("idle", GOOD), ("down/drained", OTHER)]))),
         section("Jobs"),
         safe("Running and pending now by member", lambda: card("Running and pending now by member · cores", queue_now_chart(val(d, "now")))),
+        safe("Resource efficiency by member", lambda: efficiency_card(val(d, "eff"), days, "user", f"Resource efficiency by member · last {days} d")[0]),
         safe("Jobs finished per day", lambda: card(f"Jobs finished per day · all members · last {days} d",
              jobs_per_day(without_sessions(val(d, "hist")), days))),
-        safe("Resource efficiency by member", lambda: card(f"Resource efficiency by member · last {days} d",
-             efficiency_card(val(d, "eff"), days, "user", f"Resource efficiency by member · last {days} d")[0]
-             .split("</h3>", 1)[1].rsplit("</section>", 1)[0], full=True)),
     ])
     return "".join(k), grid, alerts, colors

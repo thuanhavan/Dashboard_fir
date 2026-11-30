@@ -52,6 +52,51 @@ def hatch_defs(colors):
         for col in colors)
 
 
+def dual_columns(xlabels, left, right, left_name, right_name, width=620, height=260):
+    """Per x slot two stacked columns side by side: `left` series on the left axis, `right` on the right axis.
+    series: [(name, color, [values])]. Column totals printed on top; the axes carry their own units."""
+    lm, rm, top, bottom = 62, 56, 22, 40
+    pw, ph = width - lm - rm, height - top - bottom
+    n = max(len(xlabels), 1)
+    slot = pw / n
+    bw = max(min(slot / 2 - 10, 60), 4)
+    out = [f'<svg viewBox="0 0 {width} {height}" width="100%" role="img">']
+
+    def axis(series, x_text, anchor):
+        totals = [sum(sr[2][i] for sr in series) for i in range(len(xlabels))] or [0]
+        step = max(1, int(nice_step(max(totals + [1]))))
+        ymax = step * -(-max(totals + [1]) // step)
+        sy = lambda v: top + ph * (1 - v / ymax)
+        for t in range(0, ymax + 1, step):
+            out.append(f'<text x="{x_text}" y="{sy(t) + 4:.1f}" class="tick" text-anchor="{anchor}">{t:,}</text>')
+        return sy, totals
+
+    syl, tl = axis(left, lm - 6, "end")
+    syr, tr = axis(right, lm + pw + 6, "start")
+    for t in range(5):
+        y = top + ph * t / 4
+        out.append(f'<line x1="{lm}" y1="{y:.1f}" x2="{lm + pw}" y2="{y:.1f}" class="grid"/>')
+    for i, lab in enumerate(xlabels):
+        cx = lm + slot * (i + 0.5)
+        for series, sy, tot, dx, name in ((left, syl, tl, -bw / 2 - 3, left_name), (right, syr, tr, bw / 2 + 3, right_name)):
+            v0 = 0
+            x = cx + dx - bw / 2
+            for sname, col, vals in series:
+                v = vals[i]
+                if v:
+                    y1, y2 = sy(v0 + v), sy(v0)
+                    out.append(f'<rect x="{x:.1f}" y="{y1:.1f}" width="{bw:.1f}" height="{max(y2 - y1 - 2, 1):.1f}" rx="3" fill="{col}"/>')
+                v0 += v
+            if v0:
+                out.append(f'<text x="{x + bw / 2:.1f}" y="{sy(v0) - 4:.1f}" class="tick strong" text-anchor="middle">{round(v0):,}</text>')
+            out.append(f'<text x="{x + bw / 2:.1f}" y="{height - 20}" class="tick" text-anchor="middle">{esc(name)}</text>')
+            tip = " · ".join(f"{sname}: {vals[i]:,.0f}" for sname, _, vals in series if vals[i])
+            out.append(f'<rect x="{x:.1f}" y="{top}" width="{bw:.1f}" height="{ph}" class="hover"><title>{esc(lab)} {esc(name)} — {esc(tip) or "0"}</title></rect>')
+        out.append(f'<text x="{cx:.1f}" y="{height - 6}" class="tick" text-anchor="middle">{esc(lab)}</text>')
+    out.append(f'<line x1="{lm}" y1="{top + ph}" x2="{lm + pw}" y2="{top + ph}" class="axis"/></svg>')
+    return "".join(out)
+
+
 def bars(rows, xmax, ticks, tick_fmt, ref=None, label_w=150, value_w=190, row_h=34, bar_h=20,
          sublabels=False, width=620):
     """rows: [(label, [(value, fill, tooltip, hatched, sublabel)], right_text)]"""

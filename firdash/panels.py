@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import collectors as c
 from .collectors import SIZE_LIMIT
-from .charts import CRIT, GOOD, OTHER, SERIES, WARN, bars, columns, count, esc, legend, line, nice_step, pair, size, status_fill
+from .charts import CRIT, GOOD, OTHER, SERIES, WARN, bars, columns, count, dual_columns, esc, legend, line, nice_step, pair, size, status_fill
 
 BAD_STATES = ("FAILED", "TIMEOUT", "OUT_OF_MEMORY", "NODE_FAIL")   # ended early; a cancel is a choice, not a problem
 EMPTY_ST = {"groups": [], "quotas": [], "breakdown": {}, "asof": None, "scans": {}}
@@ -149,19 +149,21 @@ def quota_chart(quotas, key, qkey, fmt):
     return bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", ref=95)
 
 
-def usage_chart(breakdown, fs, groups, colors, tape):
-    """One stacked bar per group for one filesystem (kept for the Me page and tests)."""
-    return storage_by_user_chart(breakdown, groups, colors, (fs,), label_fs=False)
+def more(html):
+    """Detail shown only in the enlarged (zoomed) view of a card."""
+    return f'<div class="more">{html}</div>'
 
 
-def storage_by_user_chart(breakdown, groups, colors, fss=("project", "nearline"), label_fs=True):
-    """One stacked bar per group and filesystem (/project rows first, then /nearline): who owns how much.
-    Tape-only data on /nearline is hatched."""
+def storage_by_user_chart(breakdown, groups, colors, quotas, fss=("project", "nearline")):
+    """One stacked bar per group and filesystem (/project rows first, then /nearline): who owns how much, as a
+    share of that filesystem's quota, so every row has the same 0-100 % scale. Tape-only data is hatched."""
     keys = sorted((k for k in breakdown if k[0] in fss and k[1] in groups), key=lambda k: (fss.index(k[0]), c.group_rank(k[1])))
-    totals = [sum(v["disk"] + v["tape"] for v in breakdown[k].values()) for k in keys]
-    xmax = max(totals + [1])
     rows = []
-    for k, tot in zip(keys, totals):
+    for k in keys:
+        tot = sum(v["disk"] + v["tape"] for v in breakdown[k].values())
+        q = next((q for q in quotas if q["label"] == f"{k[1]} /{k[0]}"), None)
+        cap = q["quota"] if q and q["quota"] else tot or 1
+        pc = lambda b: 100 * b / cap
         tape = k[0] == "nearline"
         segs, other = [], 0.0
         for u, v in sorted(breakdown[k].items(), key=lambda kv: (kv[0] != c.USER, -(kv[1]["disk"] + kv[1]["tape"]))):
@@ -171,19 +173,22 @@ def storage_by_user_chart(breakdown, groups, colors, fss=("project", "nearline")
                 continue
             sub = f"{u} {t / 2**40:.1f}"
             if tape and v["disk"] > 0:
-                segs.append((v["disk"], colors[u], f"{u}: {size(v['disk'])} on disk", False, sub if v["disk"] >= v["tape"] else None))
+                segs.append((pc(v["disk"]), colors[u], f"{u}: {size(v['disk'])} on disk", False, sub if v["disk"] >= v["tape"] else None))
             if tape and v["tape"] > 0:
-                segs.append((v["tape"], colors[u], f"{u}: {size(v['tape'])} tape-only", True, sub if v["tape"] > v["disk"] else None))
+                segs.append((pc(v["tape"]), colors[u], f"{u}: {size(v['tape'])} tape-only", True, sub if v["tape"] > v["disk"] else None))
             if not tape:
-                segs.append((t, colors[u], f"{u}: {size(t)}", False, sub))
+                segs.append((pc(t), colors[u], f"{u}: {size(t)}", False, sub))
         if other:
-            segs.append((other, OTHER, f"other users: {size(other)}", False, None))
-        rows.append((f"{k[1]} /{k[0]}" if label_fs else k[1], segs, f'<tspan class="strong">{size(tot)}</tspan>'))
+            segs.append((pc(other), OTHER, f"other users: {size(other)}", False, None))
+        rows.append((f"{k[1]} /{k[0]}", segs, f'<tspan class="strong">{size(tot)}</tspan> of {size(cap)}'))
     if not rows:
         return '<p class="muted">No per-user storage data.</p>'
-    step = max(5, round(xmax / 2**40 / 4 / 5) * 5)
-    ticks = [t * 2**40 for t in range(0, int(xmax / 2**40) + 1, step)]
-    return bars(rows, xmax, ticks, lambda t: f"{t / 2**40:.0f}", sublabels=True, row_h=30, value_w=90, label_w=170)
+    return bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", sublabels=True, row_h=30, value_w=150, label_w=150)
+
+
+def usage_chart(breakdown, fs, groups, colors, tape):
+    """One filesystem only, scaled to the biggest row (kept for tests)."""
+    return storage_by_user_chart(breakdown, groups, colors, [], (fs,))
 
 
 def my_share_chart(breakdown, quotas):
@@ -236,10 +241,28 @@ def scan_notes(scans, groups, nightly=None):
     return html + REFRESH_NOTE
 
 
-def usage_month_pair(usage, colors):
-    """CPU core-hours and GPU-hours per month side by side in one card."""
-    return ('<div class="pair"><div><div class="flab">CPU core-hours</div>' + usage_month_chart(usage, "cpu", colors)
-            + '</div><div><div class="flab">GPU-hours</div>' + usage_month_chart(usage, "gpu", colors) + '</div></div>')
+def usage_month_dual(usage, colors):
+    """One chart: per month a CPU column (left axis, core-hours) next to a GPU column (right axis, GPU-hours),
+    both stacked by member."""
+    months = sorted(usage)
+    if not months:
+        return '<p class="muted">No usage recorded in this period.</p>'
+    series = {}
+    for kind in ("cpu", "gpu"):
+        totals = {}
+        for m in months:
+            for u, v in usage[m].items():
+                totals[u] = totals.get(u, 0.0) + v[kind]
+        order = [u for u in sorted(totals, key=lambda u: -totals[u]) if round(totals[u]) > 0]
+        top, rest = [u for u in order if u in colors], [u for u in order if u not in colors]
+        sr = [(u, colors[u], [round(usage[m].get(u, {}).get(kind, 0.0)) for m in months]) for u in top]
+        if rest:
+            sr.append(("other", OTHER, [round(sum(usage[m].get(u, {}).get(kind, 0.0) for u in rest)) for m in months]))
+        series[kind] = sr
+    members = list(dict.fromkeys([n for sr in series.values() for n, _, _ in sr]))
+    leg = legend([(n, colors.get(n, OTHER)) for n in members])
+    return (dual_columns([month_label(m) for m in months], series["cpu"], series["gpu"], "CPU", "GPU")
+            + leg + '<p class="muted">CPU column: core-hours, left axis. GPU column: GPU-hours, right axis.</p>')
 
 
 def nearline_state_chart(scans, groups, nightly=None):
@@ -493,7 +516,7 @@ def efficiency_card(eff, days, by_key="name", title=None):
     mem_eff = 100 * mem[len(mem) // 2] if mem else None
     idle_h = (core_s - sum(j["cpu"] for j in eff)) / 3600
     body = (chart + legend([("peak memory used", SERIES[0])]).replace("</div>", '<span><i class="hatch"></i>requested, never used</span></div>')
-            + '<p class="muted">GiB. Per job name, top 10 by core-hours; mem = median peak / requested; CPU = CPU time / (elapsed × cores).</p>')
+            + f'<p class="muted">GiB. Per {"member" if by_key == "user" else "job name"}, top 10 by core-hours; mem = median peak / requested; CPU = CPU time / (elapsed × cores).</p>')
     return card(f"{title} · {len(eff)} jobs", body), cpu_eff, mem_eff, idle_h
 
 

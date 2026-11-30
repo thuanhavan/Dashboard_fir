@@ -147,7 +147,7 @@ select{{background:var(--page);color:var(--ink);border:1px solid var(--border);b
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:16px;align-items:stretch}}
 .card{{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 16px}}
 .card h3{{margin:0 0 10px;font-size:15px}} .flab{{font-size:12px;color:var(--muted);margin:12px 0 6px}}
-.pair{{display:grid;grid-template-columns:1fr 1fr;gap:20px}} .pair .flab{{margin-top:0}}
+.more{{display:none}} #zoom .more{{display:block;margin-top:10px}}   /* card detail, shown only when enlarged */
 .card.wide>svg{{display:block;max-width:820px}}   /* a full-width card must not blow a 620-unit chart up to double size */
 svg text{{font-size:12px;fill:var(--ink2)}} svg .lab{{fill:var(--ink)}} svg .strong{{font-weight:600;fill:var(--ink)}}
 svg .tick{{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums}} svg .sub{{font-size:10.5px}}
@@ -171,7 +171,7 @@ td,th{{border-bottom:1px solid var(--grid);padding:4px 6px;text-align:left}} th{
  body{{display:block}} aside{{display:none}}
  main{{padding:12px}} .top{{flex-direction:column;align-items:stretch;padding:12px;min-height:0}} .logo{{display:none}}
  .top h1{{font-size:22px}} .top .tabs{{display:flex}} .ctl{{justify-content:space-between}}
- .kpis{{grid-template-columns:repeat(2,1fr);gap:10px}} .kpi-b b{{font-size:24px}} .card{{padding:12px}} .pair{{grid-template-columns:1fr}}
+ .kpis{{grid-template-columns:repeat(2,1fr);gap:10px}} .kpi-b b{{font-size:24px}} .card{{padding:12px}}
 }}
 @media (min-width:600px) and (max-width:820px){{ .kpis{{grid-template-columns:repeat(3,1fr)}} }}
 """
