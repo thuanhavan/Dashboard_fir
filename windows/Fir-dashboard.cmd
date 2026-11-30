@@ -3,7 +3,7 @@ title Fir dashboard
 setlocal
 set "CFG=%APPDATA%\fir_dashboard_user.txt"
 set "OUT=%TEMP%\fir_dashboard.html"
-set "TOOL=/project/def-kanj241/hvt632/Projects/fir-dashboard/bin/firdash"
+set "TOOL=/project/def-kanj241/hvt632/Projects/Data_management/fir-dashboard/bin/firdash"
 
 if exist "%CFG%" set /p FIRUSER=<"%CFG%"
 if not defined FIRUSER goto ask
