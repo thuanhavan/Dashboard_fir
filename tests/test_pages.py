@@ -260,6 +260,7 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(html.count("<script>"), 1)
         self.assertIn('<option value="7" selected>', html)
         self.assertIn('href="restart"', html)
+        self.assertRegex(html, r"code [0-9a-f?]{1,7}<br>")                  # running code version in the footer
         self.assertIn("<h4>Fir status</h4>", html)
         self.assertIn('<dd class="warn">fir-maint · 2026-12-10 08:00 to 2026-12-11 20:00 · 900 nodes</dd>', html)
         self.assertIn("% of cores busy", html)
@@ -325,10 +326,19 @@ class ShellTests(unittest.TestCase):
         self.addCleanup(server._cache.clear)
         server._cache.clear()
         with mock.patch.object(server, "build", side_effect=lambda params: repr(sorted(params.items()))) as b:
+            self.assertIn("Building the Lab page", server.page(""))          # cold: a "building" page, never a wait
+            for _ in range(50):
+                if ("lab", 7) in server._cache:
+                    break
+                time.sleep(0.02)
             first = server.page("")
             self.assertEqual(server.page("page=lab&days=7&junk=1"), first)
             self.assertEqual(server.page("page=nonsense&days=999"), first)
             server.page("page=me")
+            for _ in range(50):
+                if ("me", 7) in server._cache:
+                    break
+                time.sleep(0.02)
         self.assertEqual(b.call_count, 2)
         self.assertEqual(set(server._cache), {("lab", 7), ("me", 7)})
 
@@ -346,7 +356,13 @@ class ShellTests(unittest.TestCase):
             return f"<html>{params['page']} {len(built)}</html>"
 
         with mock.patch.object(server, "build", side_effect=fake_build):
-            first = server.page("page=lab")                       # cold: built inline
+            self.assertIn("Building the Lab page", server.page("page=lab"))   # cold: building page, build in background
+            self.assertTrue(done.wait(5))
+            for _ in range(50):
+                if ("lab", 7) in server._cache:
+                    break
+                time.sleep(0.02)
+            first = server.page("page=lab")
             self.assertEqual(first, "<html>lab 1</html>")
             server._cache[("lab", 7)] = (0, first)               # make it stale
             done.clear()

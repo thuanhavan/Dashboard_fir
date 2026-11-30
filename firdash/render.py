@@ -25,6 +25,19 @@ def normalise(params):
     return page, days
 
 
+def code_version():
+    """Short git commit of the running code, read from .git without running git (the repo dir may be someone
+    else's); "?" when unknown. Lets a reader check that a restart picked up a new version."""
+    try:
+        root = Path(__file__).resolve().parent.parent
+        head = (root / ".git" / "HEAD").read_text().strip()
+        if head.startswith("ref: "):
+            head = (root / ".git" / head[5:]).read_text().strip()
+        return head[:7]
+    except OSError:
+        return "?"
+
+
 def build(params):
     page, days = normalise(params)
     static = bool(params.get("static"))
@@ -72,7 +85,7 @@ def shell(page, days, kpis, grid, alerts, colors, static, side=""):
 <nav class="tabs">{tabs(page, days)}</nav>
 {side}
 <div class="about"><p>{esc(ABOUT)}</p></div>
-<div class="foot">{time.strftime('%Y-%m-%d %H:%M')} · {socket.gethostname().split('.')[0]}<br>{foot}</div>
+<div class="foot">{time.strftime('%Y-%m-%d %H:%M')} · {socket.gethostname().split('.')[0]} · code {code_version()}<br>{foot}</div>
 </aside>
 <main>
 <div class="top">{logo()}<h1>Research Computing Dashboard<span class="pg">{title} · last {days} d</span></h1>

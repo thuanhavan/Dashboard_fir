@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from . import collectors as c
 from .collectors import USER
-from .render import CACHE_TTL, DEFAULT_DAYS, build, normalise
+from .render import CACHE_TTL, DEFAULT_DAYS, build, code_version, normalise
 
 PASSWORD_FILE = Path.home() / ".config" / "firdash" / "password"
 SOCKET_PATH = Path.home() / ".firdash" / "dash.sock"
@@ -72,13 +72,28 @@ def serve_socket(path, handler):
     return srv
 
 
+LOADING = """<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="3">
+<title>Research Computing Dashboard</title>
+<style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1424;color:#f0efec;
+font-family:system-ui,sans-serif}} .b{{text-align:center;max-width:480px;line-height:1.6}} .b b{{font-size:22px}}
+.m{{color:#8f97a8;font-size:13px}} .bar{{height:4px;background:#1c2c48;border-radius:2px;margin:18px 0;overflow:hidden}}
+.bar i{{display:block;height:100%;width:40%;background:#3987e5;animation:s 1.4s ease-in-out infinite}}
+@keyframes s{{0%{{margin-left:-40%}}100%{{margin-left:100%}}}}</style></head>
+<body><div class="b"><b>Building the {page} page…</b><div class="bar"><i></i></div>
+<div class="m">Reading quotas and Slurm takes 10 to 60 seconds the first time after a start or restart.<br>
+This page checks again every 3 seconds. Code {version}.</div></div></body></html>"""
+
+
 def page(query):
-    """Rendered page per normalised (page, days). A page older than CACHE_TTL is served as is and rebuilt in the
-    background, so a tab switch or reload never waits for sacct; only a page never built before is built inline."""
+    """Rendered page per normalised (page, days). Never blocks: a page not built yet returns a small "building"
+    page (auto-refreshing) while the build runs in the background; a page older than CACHE_TTL is served as is
+    and rebuilt in the background. So a reload, a tab switch, a restart and the proxy's readiness probe all get
+    an answer at once instead of waiting for sacct and lfs."""
     key = normalise(dict(parse_qsl(query)))
     t, body = _cache.get(key, (0, None))
     if body is None:
-        return _build(key)
+        _refresh_async(key)
+        return LOADING.format(page=key[0].capitalize(), version=code_version())
     if time.time() - t > CACHE_TTL:
         _refresh_async(key)
     return body
@@ -186,8 +201,11 @@ def main():
             self.send_header("X-Frame-Options", "DENY")
             for k, v in headers:
                 self.send_header(k, v)
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass   # the client gave up (proxy probe timeout, closed tab): nothing to do
 
         def authed(self):
             if use_socket:
