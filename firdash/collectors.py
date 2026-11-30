@@ -370,10 +370,11 @@ def _mem(s, cpus=1, nodes=1):
     return v * (cpus if per == "c" else nodes if per == "n" else 1)
 
 
-def efficiency(days):
-    """Finished jobs (>= 2 min) of the last `days` days: CPU efficiency = TotalCPU / (Elapsed x CPUs),
-    memory efficiency = peak RSS of any step / requested memory."""
-    out = run_checked(f"sacct -u {USER} -S now-{days}days -n -P -o JobID,JobName,State,Elapsed,TotalCPU,AllocCPUS,ReqMem,MaxRSS,Account", 180)
+def efficiency(days, accounts=None):
+    """Finished jobs (>= 2 min) of the last `days` days, mine or (accounts given) every member's:
+    CPU efficiency = TotalCPU / (Elapsed x CPUs), memory efficiency = peak RSS of any step / requested memory."""
+    who = f"-a -A {','.join(sorted(set(accounts)))}" if accounts else f"-u {USER}"
+    out = run_checked(f"sacct {who} -S now-{days}days -n -P -o JobID,JobName,State,Elapsed,TotalCPU,AllocCPUS,ReqMem,MaxRSS,Account,User", 180)
     jobs = {}
     for line in out.splitlines():
         p = [f.strip() for f in line.split("|")]
@@ -382,7 +383,8 @@ def efficiency(days):
         jid, step = p[0].split(".", 1) if "." in p[0] else (p[0], None)
         if step is None:
             jobs[jid] = {"name": p[1], "state": p[2].split()[0], "elapsed": _secs(p[3]), "cpu": _secs(p[4]),
-                         "cpus": int(p[5] or 0), "req": _mem(p[6], int(p[5] or 1)), "rss": 0.0, "account": p[8]}
+                         "cpus": int(p[5] or 0), "req": _mem(p[6], int(p[5] or 1)), "rss": 0.0, "account": p[8],
+                         "user": p[9] if len(p) > 9 and p[9] else USER}
         elif jid in jobs:
             jobs[jid]["rss"] = max(jobs[jid]["rss"], _mem(p[7]))
     return [dict(j, id=k) for k, j in jobs.items()
@@ -468,19 +470,30 @@ def parse_queue_wait(text):
     return out
 
 
-def running_now(accounts):
-    """Cores and GPUs allocated right now to running jobs of these accounts: {"jobs", "gpu_jobs", "cpus", "gpus"}."""
-    out = {"jobs": 0, "gpu_jobs": 0, "cpus": 0, "gpus": 0}
-    for line in run_checked(f"squeue -h -A {','.join(accounts)} -t RUNNING -O tres-alloc:300", 60).splitlines():
-        if not line.strip():
+def queue_now(accounts):
+    """Jobs of these accounts right now: totals and per user.
+    {"jobs", "gpu_jobs", "cpus", "gpus", "pending", "users": {user: {"running", "cpus", "gpus", "pending"}}}"""
+    out = {"jobs": 0, "gpu_jobs": 0, "cpus": 0, "gpus": 0, "pending": 0, "users": {}}
+    lines = run_checked(f"squeue -h -A {','.join(accounts)} -t RUNNING,PENDING -O 'UserName:40,State:16,NumCPUs:12,tres-alloc:300'", 60)
+    for line in lines.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 3:
             continue
-        tres = dict(kv.split("=", 1) for kv in line.split(",") if "=" in kv)
-        cpus = int(tres.get("cpu", "0") or 0)
-        gpus = int(tres.get("gres/gpu", "0") or 0)
-        out["jobs"] += 1
-        out["gpu_jobs"] += 1 if gpus else 0
-        out["cpus"] += cpus
-        out["gpus"] += gpus
+        user, state, ncpus = parts[0], parts[1], int(parts[2] or 0)
+        tres = dict(kv.split("=", 1) for kv in (parts[3] if len(parts) > 3 else "").split(",") if "=" in kv)
+        u = out["users"].setdefault(user, {"running": 0, "cpus": 0, "gpus": 0, "pending": 0})
+        if state == "RUNNING":
+            gpus = int(tres.get("gres/gpu", "0") or 0)
+            out["jobs"] += 1
+            out["gpu_jobs"] += 1 if gpus else 0
+            out["cpus"] += ncpus
+            out["gpus"] += gpus
+            u["running"] += 1
+            u["cpus"] += ncpus
+            u["gpus"] += gpus
+        else:
+            out["pending"] += 1
+            u["pending"] += 1
     return out
 
 

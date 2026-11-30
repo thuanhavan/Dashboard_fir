@@ -70,14 +70,32 @@ class ChartTests(unittest.TestCase):
         self.assertIn("median: 0.0", html)
         self.assertIn("a week with no started jobs shows 0", html)
 
-    def test_member_chart_counts_completed_and_problems(self):
+    def test_member_chart_counts_completed_only(self):
         hist = [["1", "x", "COMPLETED", "", "", "", "", "", "2026-11-01T00:00:00", "a"],
                 ["2", "x", "FAILED", "", "", "", "", "", "2026-11-01T00:00:00", "a"],
-                ["3", "x", "CANCELLED by 1", "", "", "", "", "", "2026-11-01T00:00:00", "b"]]
+                ["3", "x", "CANCELLED by 1", "", "", "", "", "", "2026-11-01T00:00:00", "b"],
+                ["4", "x", "COMPLETED", "", "", "", "", "", "2026-11-01T00:00:00", "b"]]
         html = p.member_chart(hist)
         self.assertIn("a: 1 completed", html)
-        self.assertIn("a: 1 problems", html)
-        self.assertIn("b: 1 problems", html)
+        self.assertIn("b: 1 completed", html)
+        self.assertNotIn("problems", html)
+        self.assertNotIn("FAILED", html)
+
+    def test_cancelled_is_not_a_problem_and_sessions_are_dropped(self):
+        rows = [["3", "x", "CANCELLED by 1", "", "", "", "", "", "2026-11-01T00:00:00", "b"],
+                ["4", p.JUPYTER_JOB, "TIMEOUT", "", "", "", "", "", "2026-11-01T00:00:00", "b"],
+                ["5", "x", "TIMEOUT", "", "", "", "", "", "2026-11-01T00:00:00", "b"]]
+        self.assertEqual([r[0] for r in p.problems(rows)], ["4", "5"])
+        self.assertEqual([r[0] for r in p.without_sessions(rows)], ["3", "5"])
+
+    def test_queue_now_chart_lists_members_by_cores(self):
+        q = {"users": {"a": {"running": 2, "cpus": 8, "gpus": 1, "pending": 0}, "b": {"running": 1, "cpus": 32, "gpus": 0, "pending": 3}}}
+        html = p.queue_now_chart(q)
+        self.assertLess(html.index(">b<"), html.index(">a<"))
+        self.assertIn("b: 32 cores in 1 running jobs", html)
+        self.assertIn("a: 8 cores · 1 GPU in 2 running jobs", html)
+        self.assertIn("3 pending", html)
+        self.assertIn("No running or pending jobs", p.queue_now_chart({"users": {}}))
 
     def test_my_share_chart_reads_own_user(self):
         with mock.patch.object(p.c, "USER", "me"):

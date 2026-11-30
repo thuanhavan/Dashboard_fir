@@ -135,6 +135,22 @@ def warm():
         _refresh_async(key)
 
 
+def refresh_all():
+    """Rebuild every page built so far (in the background), so the browser's periodic reload always gets a page
+    whose live data is at most CACHE_TTL old instead of a stale copy plus a rebuild for next time."""
+    for key in list(_cache):
+        _refresh_async(key)
+
+
+def keep_fresh():
+    """Daemon thread: refresh_all() every CACHE_TTL seconds, on the same clock as the page reload."""
+    def loop():
+        while True:
+            time.sleep(CACHE_TTL)
+            refresh_all()
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fir quota/job dashboard")
     ap.add_argument("--port", type=int, default=None,
@@ -238,6 +254,7 @@ def main():
         print("  then open http://localhost:18765\n")
         print("Ctrl-C to stop.", flush=True)
         warm()
+        keep_fresh()
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
@@ -255,6 +272,7 @@ def main():
     print(f"  then open http://localhost:{port}\n")
     print("Ctrl-C to stop.", flush=True)
     warm()
+    keep_fresh()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

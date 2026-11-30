@@ -5,8 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import collectors as c
 
-CACHE_TTL = 60
-STORAGE_TTL = 600
+# One cadence for every live source (Slurm, lfs quota): nothing on a page is older than this, and the page itself
+# is rebuilt and reloaded on the same clock. Nightly sources (robinhood, the nearline scan) carry their own date.
+CACHE_TTL = 300
+STORAGE_TTL = CACHE_TTL
 _ttl = {}                      # key -> (expires_at, value)
 _lock = threading.Lock()       # guards _ttl and _key_locks
 _key_locks = {}                # key -> Lock held while that key is being computed (single flight)

@@ -16,7 +16,7 @@ Shows:
 - Job efficiency: peak memory vs requested and CPU efficiency per job name, idle core-hours
 - CPU core-hours and GPU-hours per member per calendar month (sreport), queue wait per week (median and 90th percentile)
 
-Data comes from `diskusage_report`, `lfs quota` (per-group project ID; `df` misreports /nearline file counts), the nightly robinhood stats behind `diskusage_rbh` (`/project/.stats`, `/nearline/.stats`), `sinfo`, `squeue`, `sshare`, `sacct` and `sreport`. Storage, monthly usage, queue wait and job efficiency refresh every 10 min; queue and job lists every 60 s.
+Data comes from `diskusage_report`, `lfs quota` (per-group project ID; `df` misreports /nearline file counts), the nightly robinhood stats behind `diskusage_rbh` (`/project/.stats`, `/nearline/.stats`), `sinfo`, `squeue`, `sshare`, `sacct` and `sreport`. Every live source (lfs quota, squeue, sshare, sacct, sreport) is refreshed on one clock, every 5 min, the pages are rebuilt on that clock, and an open page reloads itself on it too, so nothing live is more than 5 min old. Nightly sources (robinhood stats, the nearline scan, the my-files scan) show their own date. The Lab page's Jobs section names members only for what runs now, completed jobs and efficiency; failed jobs are listed only on each member's own Me page (a cancel is not a problem, and JupyterHub sessions are left out).
 
 ## For lab members
 

@@ -54,7 +54,9 @@ def controls(page, days, static):
 def shell(page, days, kpis, grid, alerts, colors, static):
     title = dict(PAGES)[page]
     alert_html = "".join(f'<span class="alert">⚠ {esc(a)}</span>' for a in alerts)
-    foot = ("static snapshot: rerun to refresh" if static else f"storage/usage every {STORAGE_TTL // 60} min · jobs every {CACHE_TTL} s")
+    foot = ("static snapshot: rerun to refresh" if static else
+            f"live data (Slurm, lfs quota) at most {CACHE_TTL // 60} min old · page reloads itself every {CACHE_TTL // 60} min · "
+            "nightly sources show their own date")
     fills = list(dict.fromkeys(list(colors.values()) + [OTHER]))   # one <pattern> per distinct colour
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Research Computing Dashboard · {title}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -73,13 +75,14 @@ def shell(page, days, kpis, grid, alerts, colors, static):
 <div class="kpis">{kpis}</div>
 <div class="grid">{grid}</div>
 </main>
-{ZOOM}
+{ZOOM.replace("RELOAD_MS", "0" if static else str(CACHE_TTL * 1000))}
 </body></html>"""
 
 
 ZOOM = """<script>
 (function(){
  function close(){const o=document.getElementById('zoom');if(o)o.remove();}
+ if(RELOAD_MS>0)setTimeout(()=>location.reload(),RELOAD_MS);
  document.querySelectorAll('.grid>section').forEach(s=>{
   if(s.querySelector('details'))return;
   s.classList.add('zoomable');

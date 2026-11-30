@@ -3,8 +3,9 @@ from . import collectors as c
 from . import cache
 from .cache import CACHE_TTL, STORAGE_TTL, cached
 from .charts import GOOD, OTHER, SERIES, count, legend, size
-from .panels import (LIVE_DOT, nearline_state_chart, pending_tape_table, section, stats_lag_note, EMPTY_ST, card, extend_colors, fairshare_chart, fold, gather, hours_text, jobs_per_day, kpi, level,
-                     member_chart, month_label, nodes_chart, ok, pct, problems, problems_table, quota_chart, queue_wait_chart,
+from .panels import (LIVE_DOT, efficiency_card, nearline_state_chart, pending_tape_table, queue_now_chart, section, stats_lag_note,
+                     without_sessions, EMPTY_ST, card, extend_colors, fairshare_chart, fold, gather, hours_text, jobs_per_day, kpi, level,
+                     member_chart, month_label, nodes_chart, ok, pct, quota_chart, queue_wait_chart,
                      in_window, safe, usage_chart, usage_month_chart, user_colors, val)
 
 
@@ -43,13 +44,14 @@ def build_lab(days):
              "nd": lambda: cached("nodes", CACHE_TTL, c.nodes)}
     if accts:
         # Only usage and waits use the storage TTL (10 min): slow-changing, one slurmdbd query each.
-        tasks.update({"now": lambda: cached(("now", accts), CACHE_TTL, c.running_now, accounts),
+        tasks.update({"now": lambda: cached(("now", accts), CACHE_TTL, c.queue_now, accounts),
                       "hist": lambda: cached(("lab-hist", days, accts), STORAGE_TTL, c.recent, days, accounts),
+                      "eff": lambda: cached(("lab-eff", days, accts), STORAGE_TTL, c.efficiency, days, accounts),
                       "usage": lambda: cached(("usage", accts), STORAGE_TTL, c.usage_by_month, accounts),
                       "waits": lambda: cached(("wait", days, accts), STORAGE_TTL, c.queue_wait, accounts, days)})
     d.update(gather(tasks))
     if not accts:
-        d["now"] = d["hist"] = d["usage"] = d["waits"] = RuntimeError("no Slurm accounts: sshare failed or returned nothing")
+        d["now"] = d["hist"] = d["eff"] = d["usage"] = d["waits"] = RuntimeError("no Slurm accounts: sshare failed or returned nothing")
     st = ok(d, "st") or EMPTY_ST
     gq = group_quotas(st)
     hist = ok(d, "hist") or []
@@ -83,9 +85,6 @@ def build_lab(days):
         n, total, body = pending_tape_table(scans, val(d, "st")["groups"])
         return fold(f"Files not yet on tape · {n} folders · {size(total)}", body)
 
-    def problem_fold():
-        bad = problems(val(d, "hist"))
-        return fold(f"Problem jobs, all members, last {days} d ({len(bad)})", problems_table(bad, with_user=True))
 
     scans = st.get("scans") or {}
     scanned = min((sc["time"] for sc in scans.values() if sc), default=None)
@@ -116,8 +115,10 @@ def build_lab(days):
              fairshare_chart(val(d, "fs")) + '<div style="height:14px"></div>' + nodes_chart(val(d, "nd"))
              + legend([("busy", SERIES[0]), ("idle", GOOD), ("down/drained", OTHER)]))),
         section("Jobs"),
-        safe("Jobs finished per day", lambda: card(f"Jobs finished per day · all members · last {days} d", jobs_per_day(val(d, "hist"), days))),
-        safe("Jobs by member", lambda: card(f"Jobs by member · last {days} d", member_chart(val(d, "hist")))),
-        safe("Problem jobs", problem_fold),
+        safe("Running and pending now by member", lambda: card("Running and pending now by member · cores", queue_now_chart(val(d, "now")))),
+        safe("Jobs finished per day", lambda: card(f"Jobs finished per day · all members · last {days} d",
+             jobs_per_day(without_sessions(val(d, "hist")), days))),
+        safe("Completed jobs by member", lambda: card(f"Completed jobs by member · last {days} d", member_chart(without_sessions(val(d, "hist"))))),
+        safe("Resource efficiency by member", lambda: efficiency_card(val(d, "eff"), days, "user", f"Resource efficiency by member · last {days} d")[0]),
     ])
     return "".join(k), grid, alerts, colors

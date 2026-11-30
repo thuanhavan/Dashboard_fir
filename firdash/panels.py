@@ -4,9 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import collectors as c
 from .collectors import SIZE_LIMIT
-from .charts import CRIT, GOOD, OTHER, SERIES, bars, columns, count, esc, legend, line, nice_step, size, status_fill
+from .charts import CRIT, GOOD, OTHER, SERIES, WARN, bars, columns, count, esc, legend, line, nice_step, size, status_fill
 
-BAD_STATES = ("FAILED", "TIMEOUT", "OUT_OF_MEMORY", "NODE_FAIL", "CANCELLED")
+BAD_STATES = ("FAILED", "TIMEOUT", "OUT_OF_MEMORY", "NODE_FAIL")   # ended early; a cancel is a choice, not a problem
 EMPTY_ST = {"groups": [], "quotas": [], "breakdown": {}, "asof": None, "scans": {}}
 REASONS = {"Priority": "waiting for higher-priority jobs", "Resources": "next in line, waiting for free nodes",
            "Dependency": "waits for another job", "DependencyNeverSatisfied": "dependency failed: will never start",
@@ -318,42 +318,61 @@ def in_window(waits, days):
 
 # ---- job charts and tables ----------------------------------------------------------------------------------
 
+def without_sessions(hist):
+    """recent() rows minus JupyterHub sessions: they always end in TIMEOUT and are not compute work."""
+    return [r for r in hist if len(r) < 2 or r[1] != JUPYTER_JOB]
+
+
 def jobs_per_day(hist, days):
-    """hist rows = collectors.recent(): [JobID, JobName, State, Elapsed, Timelimit, ReqMem, ExitCode, Account, End, User]."""
+    """Stacked columns per day: completed vs ended early (timeout, memory, failed). No names.
+    hist rows = collectors.recent(): [JobID, JobName, State, Elapsed, Timelimit, ReqMem, ExitCode, Account, End, User]."""
     today = dt.date.today()
     dates = [today - dt.timedelta(days=d) for d in range(days - 1, -1, -1)]
     idx = {d.isoformat(): i for i, d in enumerate(dates)}
-    good, bad = [0] * days, [0] * days
+    good, early = [0] * days, [0] * days
     for r in hist:
-        i = idx.get(r[8][:10])
+        i = idx.get(r[8][:10]) if len(r) > 8 else None
         if i is None:
             continue
         if r[2].startswith("COMPLETED"):
             good[i] += 1
         elif r[2].partition(" ")[0] in BAD_STATES:
-            bad[i] += 1
+            early[i] += 1
     labels = [d.strftime("%b %d") for d in dates]
-    return line(labels, [("completed", SERIES[0], good), ("problems", CRIT, bad)]) + legend([("completed", SERIES[0]), ("problems", CRIT)])
+    series = [("completed", SERIES[0], good), ("ended early (time, memory, failure)", WARN, early)]
+    return columns(labels, series, max_bw=40) + legend([(n, col) for n, col, _ in series])
 
 
 def member_chart(hist):
-    """Jobs by member in the window: completed vs problems."""
+    """Completed jobs per member in the window, one colour, most first."""
     by_user = {}
     for r in hist:
-        st_ = r[2].partition(" ")[0]
-        d = by_user.setdefault(r[9] if len(r) > 9 and r[9] else c.USER, [0, 0])
-        if st_ == "COMPLETED":
-            d[0] += 1
-        elif st_ in BAD_STATES:
-            d[1] += 1
+        if r[2].partition(" ")[0] == "COMPLETED":
+            u = r[9] if len(r) > 9 and r[9] else c.USER
+            by_user[u] = by_user.get(u, 0) + 1
     if not by_user:
-        return '<p class="muted">No finished jobs in this window.</p>'
-    xu = int(nice_step(max(sum(v) for v in by_user.values())) * 4)
-    rows = [(u, [(v[0], SERIES[0], f"{u}: {v[0]} completed", False, None), (v[1], CRIT, f"{u}: {v[1]} problems", False, None)],
-             f'<tspan class="strong">{v[0]:,}</tspan> ok · {v[1]:,} problems')
-            for u, v in sorted(by_user.items(), key=lambda kv: -sum(kv[1]))]
-    return (bars(rows, xu, list(range(0, xu + 1, int(nice_step(xu)))), lambda t: f"{t:,}", value_w=170)
-            + legend([("completed", SERIES[0]), ("problems", CRIT)]))
+        return '<p class="muted">No completed jobs in this window.</p>'
+    xu = int(nice_step(max(by_user.values())) * 4)
+    rows = [(u, [(n, SERIES[0], f"{u}: {n:,} completed", False, None)], f'<tspan class="strong">{n:,}</tspan> completed')
+            for u, n in sorted(by_user.items(), key=lambda kv: -kv[1])]
+    step = nice_step(xu)
+    return bars(rows, xu, [t for t in range(0, xu + 1, max(int(step), 1))], lambda t: f"{t:,}", value_w=130)
+
+
+def queue_now_chart(q):
+    """Cores running per member right now, with running and pending job counts. q = collectors.queue_now()."""
+    users = sorted(q["users"].items(), key=lambda kv: (-kv[1]["cpus"], -kv[1]["running"], -kv[1]["pending"], kv[0]))
+    if not users:
+        return '<p class="muted">No running or pending jobs right now.</p>'
+    xmax = max([v["cpus"] for _, v in users] + [1])
+    step = nice_step(xmax)
+    xmax = int(step * -(-xmax // step))
+    rows = []
+    for u, v in users:
+        gpu = f" · {v['gpus']} GPU" if v["gpus"] else ""
+        rows.append((u, [(v["cpus"], SERIES[0], f"{u}: {v['cpus']:,} cores{gpu} in {v['running']} running jobs", False, None)],
+                     f'<tspan class="strong">{v["cpus"]:,}</tspan> cores · {v["running"]} running · {v["pending"]} pending'))
+    return bars(rows, xmax, [t for t in range(0, xmax + 1, max(int(step), 1))], lambda t: f"{t:,}", value_w=230)
 
 
 def problems(hist):
@@ -381,13 +400,15 @@ def pending_table(pend):
     return table(["JobID", "Name", "Account", "CPUs", "Reason", "Expected start"], rows)
 
 
-def efficiency_card(eff, days):
-    """eff = collectors.efficiency(). Returns (card html, cpu_eff %, mem_eff %, idle core-hours)."""
+def efficiency_card(eff, days, by_key="name", title=None):
+    """eff = collectors.efficiency(); rows grouped by job name (Me) or by member (Lab, by_key="user").
+    Returns (card html, cpu_eff %, mem_eff %, idle core-hours)."""
+    title = title or f"My job efficiency · last {days} d"
     if not eff:
-        return card(f"My job efficiency · last {days} d", '<p class="muted">No finished jobs of 2 min or more in this window.</p>'), None, None, 0
+        return card(title, '<p class="muted">No finished jobs of 2 min or more in this window.</p>'), None, None, 0
     by = {}
     for j in eff:
-        d = by.setdefault(j["name"], {"n": 0, "core_s": 0.0, "cpu_s": 0.0, "req": 0.0, "peak": 0.0, "mem_eff": []})
+        d = by.setdefault(j.get(by_key) or j["name"], {"n": 0, "core_s": 0.0, "cpu_s": 0.0, "req": 0.0, "peak": 0.0, "mem_eff": []})
         d["n"] += 1
         d["core_s"] += j["elapsed"] * j["cpus"]
         d["cpu_s"] += j["cpu"]
@@ -414,7 +435,7 @@ def efficiency_card(eff, days):
     idle_h = (core_s - sum(j["cpu"] for j in eff)) / 3600
     body = (chart + legend([("peak memory used", SERIES[0])]).replace("</div>", '<span><i class="hatch"></i>requested, never used</span></div>')
             + '<p class="muted">GiB. Per job name, top 10 by core-hours; mem = median peak / requested; CPU = CPU time / (elapsed × cores).</p>')
-    return card(f"My job efficiency · last {days} d · {len(eff)} jobs", body), cpu_eff, mem_eff, idle_h
+    return card(f"{title} · {len(eff)} jobs", body), cpu_eff, mem_eff, idle_h
 
 
 def stats_lag_note(breakdown, quotas, fs):

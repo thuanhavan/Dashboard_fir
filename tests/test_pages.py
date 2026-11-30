@@ -37,7 +37,9 @@ def fake_lab(**over):
     cache._ttl.clear()
     pats = {"storage": lambda: ST, "fairshare": lambda: FS, "nodes": lambda: ND, "recent": lambda d, a=None: HIST,
             "usage_by_month": lambda a: USAGE, "queue_wait": lambda a, d: WAITS,
-            "running_now": lambda a: {"jobs": 12, "gpu_jobs": 2, "cpus": 96, "gpus": 3}}
+            "efficiency": lambda d, a=None: EFF,
+            "queue_now": lambda a: {"jobs": 12, "gpu_jobs": 2, "cpus": 96, "gpus": 3, "pending": 4,
+                                    "users": {"otheruser": {"running": 12, "cpus": 96, "gpus": 3, "pending": 4}}}}
     pats.update(over)
     ms = [mock.patch.object(cache, "storage", pats.pop("storage")), mock.patch.object(c, "USER", "me")]
     ms += [mock.patch.object(c, k, v) for k, v in pats.items()]
@@ -62,9 +64,11 @@ class LabPageTests(unittest.TestCase):
         for title in ("Space quota", "File-count quota", "/project by user (TiB) · nightly stats, may lag recent moves", "/nearline by user (TiB) · disk + tape · nightly stats · copy of 2026-11-25",
                       "/nearline by state (TiB) · nightly stats · copy of 2026-11-25", "Files not yet on tape · 0 folders · 0 KiB",
                       "CPU core-hours per month by member", "GPU-hours per month by member", "Queue wait per week · hours · last 30 d",
-                      "Fairshare · cluster cores now", "Jobs finished per day · all members · last 30 d", "Jobs by member · last 30 d",
-                      "Problem jobs, all members, last 30 d (1)"):
+                      "Fairshare · cluster cores now", "Running and pending now by member · cores", "Jobs finished per day · all members · last 30 d",
+                      "Completed jobs by member · last 30 d", "Resource efficiency by member · last 30 d · 1 jobs"):
             self.assertIn(title, grid, title)
+        self.assertNotIn("Problem jobs", grid)                       # the Lab page names nobody for failed jobs
+        self.assertIn("otheruser: 96 cores · 3 GPU in 12 running jobs", grid)
         self.assertIn("def-a + def-b · 131.0 TiB / 181.9 TiB", kpis)  # /project tiles add up every group
         files_tile = kpis.split("/project files")[1].split("</div></div>")[0]
         self.assertIn("def-a + def-b · 1.74M / 2.50M", files_tile)
@@ -90,7 +94,7 @@ class LabPageTests(unittest.TestCase):
         self.assertIn("Space quota", grid)
         self.assertEqual(kpis.count('class="kpi"'), 6)
         self.assertEqual(kpis.count("<b>—</b>"), 0)               # tiles no longer depend on the monthly report
-        kpis, grid, alerts, colors = self.run_lab(running_now=boom(RuntimeError("squeue down")))
+        kpis, grid, alerts, colors = self.run_lab(queue_now=boom(RuntimeError("squeue down")))
         self.assertEqual(kpis.count("<b>—</b>"), 2)               # CPU and GPU tiles
         self.assertIn("no data", kpis)
 
@@ -98,7 +102,7 @@ class LabPageTests(unittest.TestCase):
         calls = []
         rec = lambda *a: calls.append(a) or []
         kpis, grid, alerts, colors = self.run_lab(fairshare=boom(RuntimeError("sshare down")), recent=rec,
-                                                  usage_by_month=rec, queue_wait=rec, running_now=rec)
+                                                  usage_by_month=rec, queue_wait=rec, queue_now=rec, efficiency=rec)
         self.assertEqual(calls, [])
         self.assertGreaterEqual(grid.count("no data · RuntimeError: no Slurm accounts"), 3)
         self.assertEqual(kpis.count("<b>—</b>"), 3)               # CPU, GPU, queue wait
@@ -274,6 +278,21 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(ids)
 
+
+    def test_refresh_all_rebuilds_every_cached_page(self):
+        from firdash import server
+        self.addCleanup(server._cache.clear)
+        server._cache.clear()
+        built = []
+        with mock.patch.object(server, "build", side_effect=lambda params: built.append(params["page"]) or "<html>"):
+            server.page("page=lab")
+            server.page("page=me")
+            server.refresh_all()
+            for _ in range(50):
+                if len(built) == 4:
+                    break
+                time.sleep(0.02)
+        self.assertEqual(sorted(built), ["lab", "lab", "me", "me"])
 
     def test_server_page_cache_is_keyed_on_normalised_params(self):
         from firdash import server

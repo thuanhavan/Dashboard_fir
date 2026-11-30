@@ -164,12 +164,23 @@ class NearlineScanTests(unittest.TestCase):
             self.assertEqual(c._fs_stats("nearline", "g")["source"], "robinhood")
 
 
-class RunningNowTests(unittest.TestCase):
-    def test_running_now_sums_cpus_and_gpus(self):
-        out = "cpu=4,mem=64G,node=1,billing=16000\ncpu=12,mem=100G,node=1,billing=5,gres/gpu=2\n\n"
+class QueueNowTests(unittest.TestCase):
+    def test_queue_now_sums_totals_and_per_user(self):
+        out = ("alice      RUNNING    4      cpu=4,mem=64G,node=1,billing=16000\n"
+               "bob        RUNNING    12     cpu=12,mem=100G,node=1,billing=5,gres/gpu=2\n"
+               "alice      PENDING    8      \n\n")
         with mock.patch.object(c, "run_checked", return_value=out) as rc:
-            self.assertEqual(c.running_now(["a_cpu", "a_gpu"]), {"jobs": 2, "gpu_jobs": 1, "cpus": 16, "gpus": 2})
-        self.assertIn("-A a_cpu,a_gpu -t RUNNING", rc.call_args[0][0])
+            q = c.queue_now(["a_cpu", "a_gpu"])
+        self.assertEqual({k: v for k, v in q.items() if k != "users"}, {"jobs": 2, "gpu_jobs": 1, "cpus": 16, "gpus": 2, "pending": 1})
+        self.assertEqual(q["users"], {"alice": {"running": 1, "cpus": 4, "gpus": 0, "pending": 1}, "bob": {"running": 1, "cpus": 12, "gpus": 2, "pending": 0}})
+        self.assertIn("-A a_cpu,a_gpu -t RUNNING,PENDING", rc.call_args[0][0])
+
+    def test_efficiency_for_accounts_keeps_the_user(self):
+        out = "1|j|COMPLETED|00:10:00|00:08:00|2|4G|0|a_cpu|alice\n1.0|j|COMPLETED|00:10:00|00:08:00|2|4G|1G|a_cpu|alice\n"
+        with mock.patch.object(c, "run_checked", return_value=out) as rc:
+            eff = c.efficiency(7, ["a_cpu"])
+        self.assertIn("-a -A a_cpu", rc.call_args[0][0])
+        self.assertEqual((eff[0]["user"], eff[0]["cpus"]), ("alice", 2))
 
 
 class FailLoudlyTests(unittest.TestCase):
