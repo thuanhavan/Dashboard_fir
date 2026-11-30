@@ -163,13 +163,32 @@ def refresh_all():
         _refresh_async(key)
 
 
+STARTED_WITH = code_version()
+
+
+def code_changed():
+    """True when the repo's git HEAD differs from the one this process started with (someone pulled new code)."""
+    now = code_version()
+    return now not in ("?", STARTED_WITH)
+
+
 def keep_fresh():
-    """Daemon thread: refresh_all() every CACHE_TTL seconds, on the same clock as the page reload."""
+    """Daemon thread, every CACHE_TTL seconds: re-exec when the code on disk has changed (so nobody has to
+    press restart after an update), otherwise rebuild every cached page on the same clock as the page reload."""
     def loop():
         while True:
             time.sleep(CACHE_TTL)
+            if code_changed():
+                reexec()
             refresh_all()
     threading.Thread(target=loop, daemon=True).start()
+
+
+RESTARTING = """<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2;url=./">
+<title>Research Computing Dashboard</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;
+justify-content:center;background:#0b1424;color:#f0efec;font-family:system-ui,sans-serif}.b{text-align:center;line-height:1.6}
+.b b{font-size:22px}.m{color:#8f97a8;font-size:13px}</style></head>
+<body><div class="b"><b>Restarting the dashboard…</b><div class="m">Loading the current code. Back to the page in a moment.</div></div></body></html>"""
 
 
 def main():
@@ -258,7 +277,7 @@ def main():
                 # dashboard; exec keeps the proxy's process record valid. Scheduled before the answer because
                 # the proxy may drop the connection on seeing the redirect, and a failed write must not cancel it.
                 threading.Timer(0.5, reexec).start()
-                self.send(303, "", [("Location", "./")])
+                self.send(200, RESTARTING)   # shown for 2 s, then back to the page: by then the new process answers
                 return
             if path != "/":
                 self.send_error(404)

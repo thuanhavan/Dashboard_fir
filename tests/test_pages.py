@@ -312,6 +312,16 @@ class ShellTests(unittest.TestCase):
             server.reexec()
         ex.assert_called_once_with(server.sys.executable, [server.sys.executable, "-m", "firdash", "--socket", "/tmp/s"])
 
+    def test_code_changed_compares_git_head_with_the_start_version(self):
+        from firdash import server
+        with mock.patch.object(server, "STARTED_WITH", "abc1234"):
+            with mock.patch.object(server, "code_version", return_value="abc1234"):
+                self.assertFalse(server.code_changed())
+            with mock.patch.object(server, "code_version", return_value="def5678"):
+                self.assertTrue(server.code_changed())
+            with mock.patch.object(server, "code_version", return_value="?"):
+                self.assertFalse(server.code_changed())               # unknown is not a change
+
     def test_refresh_all_rebuilds_every_cached_page(self):
         from firdash import server
         self.addCleanup(server._cache.clear)
