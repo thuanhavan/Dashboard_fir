@@ -12,6 +12,31 @@ SCAN = {"time": "2026-11-27 03:00", "group": "def-a", "files": 4, "bytes": 4 * 2
         "users": {}, "pending": [["kanj241/raw", "me", "On disk", 1, 2**40]], "unreadable": ["yaw"]}
 
 
+PERSONAL = {"time": "2026-12-01 11:00", "group": "def-a", "limit": 2**40,
+            "folders": [{"user": "big", "owner": "big", "access": True, "bytes": int(1.3 * 2**40), "files": 120000, "denied": 0},
+                        {"user": "small", "owner": "pi", "access": True, "bytes": 2**30, "files": 12, "denied": 2},
+                        {"user": "locked", "owner": "locked", "access": False, "bytes": 0, "files": 0, "denied": 0}]}
+
+
+class PersonalFolderTests(unittest.TestCase):
+    def test_chart_flags_over_limit_and_explains_no_permission_on_hover(self):
+        asof, html = p.personal_chart(PERSONAL)
+        self.assertEqual(asof, "2026-12-01")
+        self.assertIn("⚠ 1.3 TiB", html)
+        self.assertIn("big: 1.3 TiB of 1.0 TiB (130%), 120,000 files", html)
+        self.assertIn("small: 1 GiB of 1.0 TiB (0%), 12 files; 2 subfolders not readable", html)
+        self.assertIn("<title>locked: no permission to read this folder (owner locked can run chmod -R g+rX)</title>locked</text>", html)
+        self.assertIn("no permission", html)
+        self.assertIn('class="ref"', html)                                   # the 1 TiB line
+        self.assertEqual(p.personal_alerts({"def-a": PERSONAL, "def-b": None}, ["def-a", "def-b"]),
+                         ["def-a/big personal folder 1.3 TiB > 1.0 TiB"])
+
+    def test_card_without_scan_says_so(self):
+        html = p.personal_card({}, "def-a")
+        self.assertIn("Personal folders · def-a · 1.0 TiB each", html)
+        self.assertIn("No scan of personal folders yet", html)
+
+
 class NearlineScanPanelTests(unittest.TestCase):
     def test_state_chart_shows_shares_and_unreadable_folders(self):
         html = p.nearline_state_chart({"def-a": SCAN, "def-b": None}, ["def-a", "def-b"], {"def-a": 5 * 2**40})

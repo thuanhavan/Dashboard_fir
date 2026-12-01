@@ -99,7 +99,8 @@ def dual_columns(xlabels, left, right, left_name, right_name, width=620, height=
 
 def bars(rows, xmax, ticks, tick_fmt, ref=None, label_w=150, value_w=190, row_h=34, bar_h=20,
          sublabels=False, width=620):
-    """rows: [(label, [(value, fill, tooltip, hatched, sublabel)], right_text)]"""
+    """rows: [(label, [(value, fill, tooltip, hatched, sublabel)], right_text[, row_tooltip])]; the optional row
+    tooltip sits on the label and the empty track, so a row without segments still explains itself on hover."""
     plot_w = width - label_w - value_w
     gap = 18 if sublabels else 0
     h = len(rows) * (row_h + gap) + 28
@@ -109,10 +110,12 @@ def bars(rows, xmax, ticks, tick_fmt, ref=None, label_w=150, value_w=190, row_h=
         x = sx(t)
         out.append(f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="{h - 22}" class="grid"/>'
                    f'<text x="{x:.1f}" y="{h - 6}" class="tick" text-anchor="middle">{tick_fmt(t)}</text>')
-    for i, (label, segs, right) in enumerate(rows):
+    for i, row in enumerate(rows):
+        label, segs, right = row[:3]
+        tip = f"<title>{esc(row[3])}</title>" if len(row) > 3 and row[3] else ""
         y = i * (row_h + gap) + (row_h - bar_h) / 2
-        out.append(f'<text x="{label_w - 10}" y="{y + bar_h / 2 + 4:.1f}" class="lab" text-anchor="end">{esc(label)}</text>')
-        out.append(f'<rect x="{label_w}" y="{y:.1f}" width="{plot_w}" height="{bar_h}" rx="4" class="track"/>')
+        out.append(f'<text x="{label_w - 10}" y="{y + bar_h / 2 + 4:.1f}" class="lab" text-anchor="end">{tip}{esc(label)}</text>')
+        out.append(f'<rect x="{label_w}" y="{y:.1f}" width="{plot_w}" height="{bar_h}" rx="4" class="track">{tip}</rect>')
         x0 = 0.0
         for v, fill, tip, hatched, sub in segs:
             x1, x2 = sx(x0), sx(x0 + v)

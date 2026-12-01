@@ -3,7 +3,7 @@ from . import collectors as c
 from . import cache
 from .cache import CACHE_TTL, STORAGE_TTL, cached
 from .charts import GOOD, OTHER, SERIES, count, esc, legend, pair, size
-from .panels import (LIVE_DOT, efficiency_card, more, nearline_note, scan_notes, storage_by_user_chart, usage_month_dual, pending_tape_table, queue_now_chart, section, stats_lag_note,
+from .panels import (LIVE_DOT, efficiency_card, more, personal_alerts, personal_card, nearline_note, scan_notes, storage_by_user_chart, usage_month_dual, pending_tape_table, queue_now_chart, section, stats_lag_note,
                      without_sessions, EMPTY_ST, card, extend_colors, fairshare_chart, fold, gather, hours_text, jobs_per_day, kpi, level,
                      member_chart, month_label, nodes_chart, ok, pct, quota_chart, queue_wait_chart,
                      in_window, safe, usage_chart, usage_month_chart, user_colors, val)
@@ -80,6 +80,8 @@ def build_lab(days):
 
     alerts = [f"{q['label']} {name} {p:.0f}%" for q in gq
               for name, p in (("space", pct(q)), ("files", pct(q, "files", "fquota"))) if p >= 95]
+    personal = st.get("personal") or {}
+    alerts += personal_alerts(personal, st["groups"])
 
     def pending_fold():
         n, total, body = pending_tape_table(scans, val(d, "st")["groups"])
@@ -103,6 +105,7 @@ def build_lab(days):
                     + stats_lag_note(val(d, "st")["breakdown"], val(d, "st")["quotas"], "project")
                     + nearline_note(scans, val(d, "st")["quotas"], val(d, "st")["groups"])
                     + scan_notes(scans, val(d, "st")["groups"], val(d, "st").get("nightly_near"))))),
+        *[safe(f"Personal folders · {g}", lambda g=g: personal_card(personal, g)) for g in st["groups"]],
         safe("Files not yet on tape", pending_fold),
         section("Compute"),
         safe("Compute hours per month by member", lambda: card("Compute hours per month by member · CPU and GPU",

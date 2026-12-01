@@ -16,7 +16,7 @@ ST = {"groups": ["def-a", "def-b"],
       "breakdown": {("project", "def-a"): {"me": {"disk": 20e9, "tape": 0.0, "files": 659}, "otheruser": {"disk": 27e12, "tape": 0.0, "files": 100}},
                     ("project", "def-b"): {"otheruser": {"disk": 16e12, "tape": 0.0, "files": 10}},
                     ("nearline", "def-a"): {"me": {"disk": 0.0, "tape": 22e12, "files": 24}, "otheruser": {"disk": 0.0, "tape": 65e12, "files": 99}}},
-      "asof": "2026-11-25", "scans": {}}
+      "asof": "2026-11-25", "scans": {}, "personal": {}}
 MAINT = {"name": "fir-maint", "start": "2026-12-10T08:00:00", "end": "2026-12-11T20:00:00", "nodes": 900, "flags": "MAINT", "state": "INACTIVE"}
 T = dt.date.today()
 FS = [["def-a_cpu", "0.5", "0.6", "0.15", "0.3"], ["def-a_gpu", "0.5", "0.1", "0.41", "4.0"]]
@@ -92,7 +92,14 @@ class LabPageTests(unittest.TestCase):
         self.assertIn('<b>96<span class="live"', kpis)                # pulse dot while jobs run
         scan = {"time": "2026-11-27 03:00", "group": "def-a", "files": 1, "bytes": 2**40, "unreadable": [],
                 "states": {"On disk": {"files": 1, "bytes": 2**40}}, "users": {}, "pending": [["x", "me", "On disk", 1, 2**40]]}
-        kpis, grid, alerts, colors = self.run_lab(storage=lambda: {**ST, "scans": {"def-a": scan}})
+        personal = {"time": "2026-12-01 11:00", "group": "def-a", "limit": 2**40,
+                    "folders": [{"user": "otheruser", "owner": "otheruser", "access": True, "bytes": 3 * 2**40, "files": 9, "denied": 0}]}
+        kpis, grid, alerts, colors = self.run_lab(storage=lambda: {**ST, "scans": {"def-a": scan}, "personal": {"def-a": personal}})
+        self.assertIn("Personal folders · def-a · 1.0 TiB each · our scan of 2026-12-01", grid)
+        self.assertIn("Personal folders · def-b · 1.0 TiB each</h3>", grid)
+        self.assertIn("No scan of personal folders yet", grid)
+        self.assertEqual(alerts, ["def-a/otheruser personal folder 3.0 TiB > 1.0 TiB"])
+        alerts = []
         self.assertIn("/nearline rows: disk + tape, our scan of 2026-11-27 03:00", grid)
         self.assertIn("Files not yet on tape · 1 folders · 1.0 TiB", grid)
         self.assertIn("2.0 h", kpis)                                  # median of [1800 s, 7200 s] picks index 1 -> 7200 s

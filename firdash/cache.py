@@ -57,4 +57,5 @@ def _storage():
         return {"groups": gs, "quotas": gq.result() + uq.result(),
                 "breakdown": {k: f.result() for k, f in bd.items()}, "asof": c.stats_asof(),
                 "scans": {g: c.fs_stats("nearline", g).get("scan") for g in gs},
-                "nightly_near": {g: c.fs_stats("nearline", g).get("nightly_bytes") for g in gs}}
+                "nightly_near": {g: c.fs_stats("nearline", g).get("nightly_bytes") for g in gs},
+                "personal": {g: c.personal_scan(g) for g in gs}}
