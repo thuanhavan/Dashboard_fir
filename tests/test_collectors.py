@@ -186,15 +186,37 @@ class NearlineScanTests(unittest.TestCase):
 
     def test_scan_personal_marks_unreadable_folders_and_sorts_by_size(self):
         folders = [("alice", "/p/alice"), ("bob", "/p/bob"), ("carol", "/p/carol")]
-        sizes = {"/p/alice": (2 * 2**40, 10, 0), "/p/bob": (5 * 2**30, 3, 1)}
+        sizes = {"/p/alice": (2 * 2**40, 10, 0, True), "/p/bob": (5 * 2**30, 3, 1, False)}
         with mock.patch.object(c, "personal_folders", lambda g: folders), \
              mock.patch.object(c.os.path, "isdir", lambda p: True), mock.patch.object(c.os.path, "realpath", lambda p: p), \
              mock.patch.object(c.os, "lstat", lambda p: mock.Mock(st_uid=1)), mock.patch.object(c, "_owner", lambda u: "own"), \
              mock.patch.object(c.os, "access", lambda p, m: p != "/p/carol"), mock.patch.object(c, "_du", lambda p: sizes[p]):
             sc = c.scan_personal("g")
         self.assertEqual(sc["limit"], 2**40)
-        self.assertEqual([(r["user"], r["access"], r["bytes"], r["files"], r["denied"]) for r in sc["folders"]],
-                         [("alice", True, 2 * 2**40, 10, 0), ("bob", True, 5 * 2**30, 3, 1), ("carol", False, 0, 0, 0)])
+        self.assertEqual([(r["user"], r["access"], r["bytes"], r["files"], r["denied"], r["finished"]) for r in sc["folders"]],
+                         [("alice", True, 2 * 2**40, 10, 0, True), ("bob", True, 5 * 2**30, 3, 1, False), ("carol", False, 0, 0, 0, True)])
+
+    def test_du_runs_one_du_per_entry_and_reports_an_unfinished_budget(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("x", "y"):
+                os.mkdir(os.path.join(d, n))
+                with open(os.path.join(d, n, "f"), "wb") as f:
+                    f.write(b"0" * 4096)
+            nbytes, files, denied, finished = c._du(d, budget=600, workers=2)
+            self.assertEqual((files, denied, finished), (2, 0, True))
+            self.assertGreaterEqual(nbytes, 8192)
+            calls = []
+            real = c.subprocess.run
+
+            def slow(cmd, **kw):
+                calls.append(cmd[0])
+                if cmd[0] == "du":
+                    raise c.subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+                return real(cmd, **kw)
+            with mock.patch.object(c.subprocess, "run", slow):
+                nbytes, files, denied, finished = c._du(d, budget=1, workers=2)
+            self.assertEqual((nbytes, files, finished), (0, 2, False))
 
     def test_personal_scan_reads_newest_saved_copy(self):
         import tempfile

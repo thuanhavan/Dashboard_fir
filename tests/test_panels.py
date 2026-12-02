@@ -14,7 +14,7 @@ SCAN = {"time": "2026-11-27 03:00", "group": "def-a", "files": 4, "bytes": 4 * 2
 
 PERSONAL = {"time": "2026-12-01 11:00", "group": "def-a", "limit": 2**40,
             "folders": [{"user": "big", "owner": "big", "access": True, "bytes": int(1.3 * 2**40), "files": 120000, "denied": 0},
-                        {"user": "small", "owner": "pi", "access": True, "bytes": 2**30, "files": 12, "denied": 2},
+                        {"user": "small", "owner": "pi", "access": True, "bytes": 2**30, "files": 12, "denied": 2, "finished": False},
                         {"user": "locked", "owner": "locked", "access": False, "bytes": 0, "files": 0, "denied": 0}]}
 
 
@@ -24,7 +24,9 @@ class PersonalFolderTests(unittest.TestCase):
         self.assertEqual(asof, "2026-12-01")
         self.assertIn("⚠ 1.3 TiB", html)
         self.assertIn("big: 1.3 TiB of 1.0 TiB (130%), 120,000 files", html)
-        self.assertIn("small: 1 GiB of 1.0 TiB (0%), 12 files; 2 subfolders not readable", html)
+        self.assertIn("small: 1 GiB of 1.0 TiB (0%), 12 files; 2 subfolders not readable, so this is a lower bound; "
+                      "the scan ran out of time on this folder, so this is a lower bound", html)
+        self.assertIn("≥ 1 GiB", html)
         self.assertIn("<title>locked: no permission to read this folder (owner locked can run chmod -R g+rX)</title>locked</text>", html)
         self.assertIn("no permission", html)
         self.assertIn('class="ref"', html)                                   # the 1 TiB line
