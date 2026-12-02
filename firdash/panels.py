@@ -544,8 +544,37 @@ def section(title):
     return f'<h2 class="sec">{esc(title)}</h2>'
 
 
-def my_files_card(data, scanning, static):
-    """Files owned by the user anywhere under /project, per folder, from the last on-demand scan."""
+OWN_LIMIT = 2**40   # lab rule: at most 1 TiB in your own top-level /project folder (shared data goes to the data repo)
+
+
+def own_folder_chart(data, groups):
+    """One bar per group: what the user keeps in /project/<group>/<user>/ (from the my-files scan) against the
+    1 TiB rule; the axis stops at twice the rule, so a bigger folder fills the track and the number tells."""
+    rows = []
+    for g in groups:
+        key = f"{g}/{c.USER}"
+        mine = [r for r in data["rows"] if r[0] == key or r[0].startswith(key + "/")]
+        if not mine:
+            continue
+        files = sum(r[1] for r in mine)
+        if any(r[2] is None for r in mine):
+            rows.append((key, [], f'{count(files)} files · <tspan class="muted">size not measured</tspan>'))
+            continue
+        b = sum(r[2] for r in mine)
+        p = 100 * b / OWN_LIMIT
+        tip = f"{key}: {size(b)} of {size(OWN_LIMIT)} ({p:.0f}%), {files:,} files"
+        rows.append((key, [(b / 2**40, status_fill(p), tip, False, None)], f'<tspan class="strong">{"⚠ " if p >= 100 else ""}{size(b)}</tspan> of 1.0 TiB · {count(files)} files'))
+    if not rows:
+        return ""
+    xmax = 2 * OWN_LIMIT / 2**40
+    html = bars(rows, xmax, [xmax * i / 4 for i in range(5)], lambda t: f"{t:g} TiB", ref=1.0, row_h=26, bar_h=16, value_w=200)
+    return ('<div class="flab">my own folder · lab rule 1 TiB each</div>' + html
+            + '<p class="muted">Shared data belongs in the group data repo and is not counted here.</p>')
+
+
+def my_files_card(data, scanning, static, groups=()):
+    """Files owned by the user anywhere under /project, per folder, from the last on-demand scan; with the user's
+    own top-level folder measured against the 1 TiB rule."""
     if scanning:
         body = '<p class="muted">Scanning /project for your files. This takes a few minutes; reload the page later.</p>'
     elif not data:
@@ -557,7 +586,8 @@ def my_files_card(data, scanning, static):
                 f'{data["total"]:,} files')
         if data["rows"] and data["rows"][0][2] is None:
             note += f" · sizes not measured (more than {SIZE_LIMIT:,} files)"
-        body = (table(["Folder", "My files", "Size"], rows) if rows else '<p class="muted">No files of yours under /project.</p>') \
+        body = own_folder_chart(data, groups) \
+            + (table(["Folder", "My files", "Size"], rows) if rows else '<p class="muted">No files of yours under /project.</p>') \
             + f'<p class="muted">{esc(note)}.</p>'
     if not static and not scanning:
         body += ('<form method="post" action="scan" class="scan"><button type="submit">Scan now</button> '

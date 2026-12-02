@@ -245,3 +245,30 @@ class LagNoteTests(unittest.TestCase):
         self.assertIn("g: by-user stats 2.0 TiB / 2.00M files vs live quota 1.5 TiB / 1.30M files", html)
         self.assertEqual(p.stats_lag_note(bd, quotas, "nearline"), "")
 
+
+class OwnFolderTests(unittest.TestCase):
+    DATA = {"time": "2026-12-02 09:00", "total": 30,
+            "rows": [["def-a/me", 2, 2**30], ["def-a/me/data", 20, int(1.5 * 2**40)], ["def-a/A01_repo/x", 5, 5 * 2**30],
+                     ["def-b/me", 3, 2**20]]}
+
+    def test_bar_per_group_against_the_1_tib_rule(self):
+        with mock.patch.object(p.c, "USER", "me"):
+            html = p.own_folder_chart(self.DATA, ["def-a", "def-b", "def-c"])
+        self.assertIn("def-a/me: 1.5 TiB of 1.0 TiB (150%), 22 files", html)
+        self.assertIn("⚠ 1.5 TiB", html)
+        self.assertIn("def-b/me: 1.0 MiB of 1.0 TiB (0%), 3 files", html)
+        self.assertNotIn("def-c", html)
+        self.assertNotIn("A01_repo", html)
+        self.assertIn('class="ref"', html)
+
+    def test_sizes_not_measured_shows_count_only(self):
+        data = {**self.DATA, "rows": [["def-a/me", 200000, None]]}
+        with mock.patch.object(p.c, "USER", "me"):
+            html = p.own_folder_chart(data, ["def-a"])
+            self.assertIn("200K files", html)
+            self.assertIn("size not measured", html)
+            self.assertEqual(p.own_folder_chart({"rows": []}, ["def-a"]), "")
+            card = p.my_files_card(self.DATA, False, True, ["def-a"])
+        self.assertIn("my own folder · lab rule 1 TiB each", card)
+        self.assertIn("<td>def-a/me/data</td>", card)
+

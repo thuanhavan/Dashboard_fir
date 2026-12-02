@@ -73,7 +73,7 @@ def build_me(days, static=False):
              + '<div class="flab">files</div>' + quota_chart(my_quotas(val(d, "st")), "files", "fquota", count))),
         safe("My share of group storage", lambda: card("My share of group storage · nightly stats, can lag by weeks",
              my_share_chart(val(d, "st")["breakdown"], val(d, "st")["quotas"]))),
-        safe("My files in /project", lambda: my_files_card(val(d, "files"), c.SCAN.is_set(), static)),
+        safe("My files in /project", lambda: my_files_card(val(d, "files"), c.SCAN.is_set(), static, val(d, "st")["groups"])),
         section("Jobs"),
         safe("My jobs finished per day", lambda: card(f"My jobs finished per day · last {days} d", jobs_per_day(val(d, "hist"), days))),
         safe("My job efficiency", lambda: efficiency_card(val(d, "eff"), days)[0]),
