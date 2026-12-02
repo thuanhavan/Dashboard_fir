@@ -288,68 +288,31 @@ def personal_folders(group):
     return out
 
 
-DU_WORKERS = 16          # du processes at once: a stat on Lustre is a round trip, so parallel folders scale well
-DU_BUDGET = 2 * 3600     # seconds per personal folder before it is reported as "scan too slow"
-
-
-def _count_files(path, timeout=600):
-    """Plain find is directory listing only (fast, cached on the metadata servers); sizes are what cost."""
-    try:
-        r = subprocess.run(["find", path, "-type", "f"], capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return 0
-    return sum(1 for l in r.stdout.splitlines() if l)
-
-
-def _du(path, budget=None, workers=None):
-    """(bytes, files, denied, finished): disk use from one du per entry directly under the folder, run in
-    parallel; denied = subfolders du could not enter; finished=False when the time budget ran out (bytes is then
-    a lower bound)."""
-    budget, workers = budget or DU_BUDGET, workers or DU_WORKERS
-    deadline = time.time() + budget
-    try:
-        entries = [e.path for e in os.scandir(path)]
-    except OSError:
-        return 0, 0, 0, True
-    kb, denied, finished = 0, 0, True
-
-    def du(p):
-        left = deadline - time.time()
-        if left <= 0:
-            raise subprocess.TimeoutExpired("du", budget)
-        r = subprocess.run(["du", "-sk", p], capture_output=True, text=True, timeout=left)
-        return (int(r.stdout.split()[0]) if r.stdout.split() else 0), r.stderr.count("Permission denied")
-
-    with concurrent.futures.ThreadPoolExecutor(workers) as ex:
-        for fut in [ex.submit(du, p) for p in entries]:
-            try:
-                k, d = fut.result()
-                kb += k
-                denied += d
-            except subprocess.TimeoutExpired:
-                finished = False
-    return kb * 1024, _count_files(path), denied, finished
+def _du(path):
+    """(bytes, files, denied): disk use from du, file count from lfs find (metadata servers, fast), and how many
+    subfolders du could not enter."""
+    r = subprocess.run(["du", "-sk", path], capture_output=True, text=True, timeout=3600)
+    kb = int(r.stdout.split()[0]) if r.stdout.split() else 0
+    denied = r.stderr.count("Permission denied")
+    f = subprocess.run(["lfs", "find", path, "-type", "f"], capture_output=True, text=True, timeout=3600)
+    return kb * 1024, sum(1 for l in f.stdout.splitlines() if l), denied
 
 
 def scan_personal(group):
     """Size and file count of every personal folder under /project/<group>; folders this account cannot read are
-    listed with access=False, folders whose du did not finish in DU_BUDGET with finished=False. Minutes to hours for
-    big folders: run from bin/firdash-refresh-stats, never in a page build."""
+    listed with access=False. Minutes for big folders: run from bin/firdash-refresh-stats, never in a page build."""
     if not os.path.isdir(os.path.realpath(f"/project/{group}")):
         return None
 
     def one(item):
         name, path = item
         rec = {"user": name, "owner": _owner(os.lstat(path).st_uid), "access": os.access(path, os.R_OK | os.X_OK),
-               "bytes": 0, "files": 0, "denied": 0, "finished": True}
+               "bytes": 0, "files": 0, "denied": 0}
         if rec["access"]:
-            try:
-                rec["bytes"], rec["files"], rec["denied"], rec["finished"] = _du(path)
-            except (OSError, subprocess.SubprocessError):
-                rec["finished"] = False
+            rec["bytes"], rec["files"], rec["denied"] = _du(path)
         return rec
 
-    with concurrent.futures.ThreadPoolExecutor(2) as ex:
+    with concurrent.futures.ThreadPoolExecutor(4) as ex:
         recs = list(ex.map(one, personal_folders(group)))
     recs.sort(key=lambda r: (not r["access"], -r["bytes"], r["user"]))
     return {"time": time.strftime("%Y-%m-%d %H:%M"), "group": group, "limit": PERSONAL_LIMIT, "folders": recs}

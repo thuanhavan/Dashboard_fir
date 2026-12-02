@@ -342,9 +342,7 @@ def personal_chart(scan):
         tip = f"{r['user']}: {size(r['bytes'])} of {size(limit)} ({p:.0f}%), {r['files']:,} files"
         if r["denied"]:
             tip += f"; {r['denied']} subfolders not readable, so this is a lower bound"
-        if not r.get("finished", True):
-            tip += "; the scan ran out of time on this folder, so this is a lower bound"
-        right = f'<tspan class="strong">{"⚠ " if p >= 100 else ""}{"≥ " if not r.get("finished", True) else ""}{size(r["bytes"])}</tspan> · {count(r["files"])} files'
+        right = f'<tspan class="strong">{"⚠ " if p >= 100 else ""}{size(r["bytes"])}</tspan> · {count(r["files"])} files'
         rows.append((r["user"], [(r["bytes"] / 2**40, status_fill(p), tip, False, None)], right, tip))
     if not rows:
         return None, '<p class="muted">No personal folders found.</p>'
