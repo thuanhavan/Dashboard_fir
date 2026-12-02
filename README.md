@@ -48,10 +48,7 @@ page on the gaig VM (nginx, `/var/www/fir-gaig`, `/etc/nginx/sites-available/fir
 JupyterHub sessions run on compute nodes, where /nearline is not mounted. The dashboard then uses a copy of the
 nightly /nearline stats kept in the shared folder `var/stats/` of the member copy (the /nearline card says "login-node
 copy of <date>"). `bin/firdash-refresh-stats`, run on a login node (SSH), refreshes it and also runs our own /nearline scan (owner, size
-and tape state of every file; one to five minutes; stored as `var/stats/nearline-scan-<group>.json`) and the scan of
-personal folders under /project (lab rule: 1 TiB per member in their own top-level folder; size by `du`, file count
-by `lfs find`; folders the running account cannot read are shown as "no permission" until their owner runs
-`chmod -R g+rX`; stored as `var/stats/personal-scan-<group>.json`). Pages only read
+and tape state of every file; one to five minutes; stored as `var/stats/nearline-scan-<group>.json`). Pages only read
 the saved scan, never scan themselves. When a
 scan exists the /nearline charts use it instead of the nightly stats, and the Lab page shows "/nearline by state" and
 "Files not yet on tape". The setup command does the same refresh. Compute

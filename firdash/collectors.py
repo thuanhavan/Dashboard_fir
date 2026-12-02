@@ -246,11 +246,7 @@ def refresh_nearline_scan(group):
 
 def nearline_scan(group):
     """The newest saved scan for the group, or None."""
-    return _newest_stats(f"nearline-scan-{group}.json")
-
-
-def _newest_stats(name):
-    """The newest copy of a saved stats file across STATS_DIRS (by its "time" field), or None."""
+    name = f"nearline-scan-{group}.json"
     best = None
     for d in STATS_DIRS:
         try:
@@ -261,73 +257,6 @@ def _newest_stats(name):
         if best is None or cand.get("time", "") > best.get("time", ""):
             best = cand
     return best
-
-
-# ---- personal folders in /project (lab rule: 1 TiB each; shared data lives in the group's data repo) -------------
-
-PERSONAL_LIMIT = 2**40   # per member, in their own top-level folder; Fir does not enforce it, the Lab page shows it
-
-
-def personal_folders(group):
-    """(name, path) of every top-level folder under /project/<group> named after a user account."""
-    base = os.path.realpath(f"/project/{group}")
-    try:
-        names = sorted(os.listdir(base))
-    except OSError:
-        return []
-    out = []
-    for n in names:
-        path = os.path.join(base, n)
-        if os.path.islink(path) or not os.path.isdir(path):
-            continue
-        try:
-            pwd.getpwnam(n)
-        except KeyError:
-            continue
-        out.append((n, path))
-    return out
-
-
-def _du(path):
-    """(bytes, files, denied): disk use from du, file count from lfs find (metadata servers, fast), and how many
-    subfolders du could not enter."""
-    r = subprocess.run(["du", "-sk", path], capture_output=True, text=True, timeout=3600)
-    kb = int(r.stdout.split()[0]) if r.stdout.split() else 0
-    denied = r.stderr.count("Permission denied")
-    f = subprocess.run(["lfs", "find", path, "-type", "f"], capture_output=True, text=True, timeout=3600)
-    return kb * 1024, sum(1 for l in f.stdout.splitlines() if l), denied
-
-
-def scan_personal(group):
-    """Size and file count of every personal folder under /project/<group>; folders this account cannot read are
-    listed with access=False. Minutes for big folders: run from bin/firdash-refresh-stats, never in a page build."""
-    if not os.path.isdir(os.path.realpath(f"/project/{group}")):
-        return None
-
-    def one(item):
-        name, path = item
-        rec = {"user": name, "owner": _owner(os.lstat(path).st_uid), "access": os.access(path, os.R_OK | os.X_OK),
-               "bytes": 0, "files": 0, "denied": 0}
-        if rec["access"]:
-            rec["bytes"], rec["files"], rec["denied"] = _du(path)
-        return rec
-
-    with concurrent.futures.ThreadPoolExecutor(4) as ex:
-        recs = list(ex.map(one, personal_folders(group)))
-    recs.sort(key=lambda r: (not r["access"], -r["bytes"], r["user"]))
-    return {"time": time.strftime("%Y-%m-%d %H:%M"), "group": group, "limit": PERSONAL_LIMIT, "folders": recs}
-
-
-def refresh_personal_scan(group):
-    scan = scan_personal(group)
-    if scan:
-        _save_stats(f"personal-scan-{group}.json", scan)
-    return scan
-
-
-def personal_scan(group):
-    """The newest saved personal-folder scan for the group, or None."""
-    return _newest_stats(f"personal-scan-{group}.json")
 
 
 def _save_stats(name, payload):

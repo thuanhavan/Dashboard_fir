@@ -7,7 +7,7 @@ from .collectors import SIZE_LIMIT
 from .charts import CRIT, GOOD, OTHER, SERIES, WARN, bars, columns, count, dual_columns, esc, legend, line, nice_step, pair, size, status_fill
 
 BAD_STATES = ("FAILED", "TIMEOUT", "OUT_OF_MEMORY", "NODE_FAIL")   # ended early; a cancel is a choice, not a problem
-EMPTY_ST = {"groups": [], "quotas": [], "breakdown": {}, "asof": None, "scans": {}, "personal": {}}
+EMPTY_ST = {"groups": [], "quotas": [], "breakdown": {}, "asof": None, "scans": {}}
 REASONS = {"Priority": "waiting for higher-priority jobs", "Resources": "next in line, waiting for free nodes",
            "Dependency": "waits for another job", "DependencyNeverSatisfied": "dependency failed: will never start",
            "AssocGrpCPULimit": "account core limit reached", "QOSMaxJobsPerUserLimit": "per-user job limit",
@@ -318,53 +318,6 @@ def nearline_note(scans, quotas, groups):
                 line += f", the {size(q['used'] - disk)} difference sits in folders the scan cannot enter"
         parts.append(line)
     return f'<p class="muted">{esc(". ".join(parts))}.</p>' if parts else ""
-
-
-PERSONAL_NOTE = ('<p class="muted">Lab rule: each member keeps at most 1 TiB in their own top-level folder of /project; shared data goes '
-                 'to the group data repo (A01_GAIG_data_repo), which is not counted here. Folders this scan cannot read show '
-                 '"no permission": their owner opens them to the group with <code>chmod -R g+rX /project/&lt;group&gt;/&lt;user&gt;</code>. '
-                 'Sizes are disk use (du), file counts from lfs find. Fir does not enforce this limit; the page only shows it.</p>')
-
-
-def personal_chart(scan):
-    """One bar per personal folder, in TiB against the 1 TiB rule (red dashed line, axis fixed at twice the rule);
-    folders without read permission get an empty bar whose name and track say so on hover. (asof, html)."""
-    if not scan:
-        return None, '<p class="muted">No scan of personal folders yet.</p>' + REFRESH_NOTE
-    limit = scan["limit"]
-    rows = []
-    for r in scan["folders"]:
-        if not r["access"]:
-            tip = f"{r['user']}: no permission to read this folder (owner {r['owner']} can run chmod -R g+rX)"
-            rows.append((r["user"], [], '<tspan class="muted">no permission</tspan>', tip))
-            continue
-        p = 100 * r["bytes"] / limit
-        tip = f"{r['user']}: {size(r['bytes'])} of {size(limit)} ({p:.0f}%), {r['files']:,} files"
-        if r["denied"]:
-            tip += f"; {r['denied']} subfolders not readable, so this is a lower bound"
-        right = f'<tspan class="strong">{"⚠ " if p >= 100 else ""}{size(r["bytes"])}</tspan> · {count(r["files"])} files'
-        rows.append((r["user"], [(r["bytes"] / 2**40, status_fill(p), tip, False, None)], right, tip))
-    if not rows:
-        return None, '<p class="muted">No personal folders found.</p>'
-    # Fixed axis of twice the rule, so the 1 TiB line stays readable; a folder beyond it fills the track and the
-    # number at the right tells the real size.
-    xmax = 2 * limit / 2**40
-    ticks = [xmax * i / 4 for i in range(5)]
-    html = bars(rows, xmax, ticks, lambda t: f"{t:g} TiB", ref=limit / 2**40, row_h=26, bar_h=16, value_w=170)
-    return scan["time"][:10], html
-
-
-def personal_card(personal, group):
-    scan = personal.get(group)
-    asof, body = personal_chart(scan)
-    title = f"Personal folders · {group} · {size(scan['limit']) if scan else '1.0 TiB'} each" + (f" · our scan of {asof}" if asof else "")
-    return card(title, body + more(PERSONAL_NOTE + REFRESH_NOTE))
-
-
-def personal_alerts(personal, groups):
-    """'group/user personal folder 1.3 TiB > 1.0 TiB' for every folder over the rule."""
-    return [f"{g}/{r['user']} personal folder {size(r['bytes'])} > {size(sc['limit'])}"
-            for g in groups for sc in [personal.get(g)] if sc for r in sc["folders"] if r["access"] and r["bytes"] > sc["limit"]]
 
 
 def pending_tape_table(scans, groups):

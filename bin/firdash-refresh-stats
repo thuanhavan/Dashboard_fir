@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Refresh the shared copies in var/stats/ of this repo: the /nearline scan for your groups (owner, size and tape
-state of every file; one to five minutes), the nightly robinhood stats, and the scan of personal folders under
-/project (size and file count of each member's own folder; minutes for big folders). Pages never scan themselves.
+"""Scan /nearline for your groups (owner, size and tape state of every file; one to five minutes) and refresh the
+shared copies in var/stats/ of this repo (the scan plus the nightly robinhood stats). Pages never scan themselves.
 
-Run on a login node, where /nearline is mounted; JupyterHub sessions on compute nodes read the copies.
-User cron does not run on Fir login nodes, so someone runs this by hand (the dashboard shows the scan dates).
+Run on a login node, where /nearline is mounted; JupyterHub sessions on compute nodes read the copy.
+Daily cron on login1 (Alliance writes the files at about 01:00 Fir time):
+    0 3 * * * /project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard/bin/firdash-refresh-stats
 """
 import os
 import sys
@@ -27,12 +27,3 @@ for g in c.groups():
         sc = d.get("scan")
         done.append(f"{g} ({d['source']}" + (f", {sc['files']:,} files" if sc else "") + ")")
 print(time.strftime("%Y-%m-%d %H:%M"), "refreshed /nearline stats for:", ", ".join(done) or "no group")
-for g in c.groups():
-    try:
-        t0 = time.time()
-        sc = c.refresh_personal_scan(g)
-        if sc:
-            n = sum(1 for r in sc["folders"] if r["access"])
-            print(f"{g}: personal folders scanned, {n} of {len(sc['folders'])} readable ({time.time() - t0:.0f} s)")
-    except Exception as e:  # noqa: BLE001
-        print(f"{g}: personal folder scan failed: {e}", file=sys.stderr)

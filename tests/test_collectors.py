@@ -172,40 +172,6 @@ class NearlineScanTests(unittest.TestCase):
                 c.refresh_nearline_scan("g")
                 self.assertEqual(c.nearline_scan("g")["time"], "2026-11-30 03:00")
 
-    def test_personal_folders_are_top_level_dirs_named_after_users(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as d:
-            for n in ("alice", "A01_repo", "bob"):
-                os.mkdir(os.path.join(d, n))
-            open(os.path.join(d, "carol"), "w").close()                       # a file, not a folder
-            os.symlink(d, os.path.join(d, "dave"))                            # the def-<group> self link
-            users = {"alice", "bob", "carol", "dave"}
-            with mock.patch.object(c.os.path, "realpath", lambda p: d), \
-                 mock.patch.object(c.pwd, "getpwnam", lambda n: n if n in users else (_ for _ in ()).throw(KeyError(n))):
-                self.assertEqual([n for n, _ in c.personal_folders("g")], ["alice", "bob"])
-
-    def test_scan_personal_marks_unreadable_folders_and_sorts_by_size(self):
-        folders = [("alice", "/p/alice"), ("bob", "/p/bob"), ("carol", "/p/carol")]
-        sizes = {"/p/alice": (2 * 2**40, 10, 0), "/p/bob": (5 * 2**30, 3, 1)}
-        with mock.patch.object(c, "personal_folders", lambda g: folders), \
-             mock.patch.object(c.os.path, "isdir", lambda p: True), mock.patch.object(c.os.path, "realpath", lambda p: p), \
-             mock.patch.object(c.os, "lstat", lambda p: mock.Mock(st_uid=1)), mock.patch.object(c, "_owner", lambda u: "own"), \
-             mock.patch.object(c.os, "access", lambda p, m: p != "/p/carol"), mock.patch.object(c, "_du", lambda p: sizes[p]):
-            sc = c.scan_personal("g")
-        self.assertEqual(sc["limit"], 2**40)
-        self.assertEqual([(r["user"], r["access"], r["bytes"], r["files"], r["denied"]) for r in sc["folders"]],
-                         [("alice", True, 2 * 2**40, 10, 0), ("bob", True, 5 * 2**30, 3, 1), ("carol", False, 0, 0, 0)])
-
-    def test_personal_scan_reads_newest_saved_copy(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
-            for d, t in ((d1, "2026-12-01 09:00"), (d2, "2026-11-30 09:00")):
-                with open(os.path.join(d, "personal-scan-g.json"), "w") as f:
-                    json.dump({"time": t, "folders": []}, f)
-            with mock.patch.object(c, "STATS_DIRS", [d1, d2]):
-                self.assertEqual(c.personal_scan("g")["time"], "2026-12-01 09:00")
-                self.assertIsNone(c.personal_scan("other"))
-
     def test_fs_stats_prefers_scan_for_nearline(self):
         sc = c.summarise_scan("g", [("f", "me", 7, "On disk")], set(), now="2026-11-27 15:00")
         with mock.patch.object(c, "nearline_scan", lambda g: sc), mock.patch("builtins.open", side_effect=OSError):
