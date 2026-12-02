@@ -253,7 +253,10 @@ class OwnFolderTests(unittest.TestCase):
 
     def test_bar_per_group_against_the_1_tib_rule(self):
         with mock.patch.object(p.c, "USER", "me"):
-            html = p.own_folder_chart(self.DATA, ["def-a", "def-b", "def-c"])
+            html = p.own_folder_chart(self.DATA, ["def-a", "def-b", "def-c"], has_folder=lambda g: False)
+            empty = p.own_folder_chart({"rows": []}, ["def-a", "def-b"], has_folder=lambda g: g == "def-a")
+        self.assertIn("def-a/me: 0 KiB of 1.0 TiB (0%), 0 files", empty)   # an empty own folder still gets its bar
+        self.assertNotIn("def-b", empty)
         self.assertIn("def-a/me: 1.5 TiB of 1.0 TiB (150%), 22 files", html)
         self.assertIn("⚠ 1.5 TiB", html)
         self.assertIn("def-b/me: 1.0 MiB of 1.0 TiB (0%), 3 files", html)
@@ -267,7 +270,7 @@ class OwnFolderTests(unittest.TestCase):
             html = p.own_folder_chart(data, ["def-a"])
             self.assertIn("200K files", html)
             self.assertIn("size not measured", html)
-            self.assertEqual(p.own_folder_chart({"rows": []}, ["def-a"]), "")
+            self.assertEqual(p.own_folder_chart({"rows": []}, ["def-a"], has_folder=lambda g: False), "")
             card = p.my_files_card(self.DATA, False, True, ["def-a"])
         self.assertIn("my own folder · lab rule 1 TiB each", card)
         self.assertIn("<td>def-a/me/data</td>", card)

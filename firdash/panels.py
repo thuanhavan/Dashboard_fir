@@ -1,5 +1,6 @@
 """Cards and chart bodies shared by the Lab and Me pages. Every function returns an HTML string."""
 import datetime as dt
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 from . import collectors as c
@@ -547,14 +548,16 @@ def section(title):
 OWN_LIMIT = 2**40   # lab rule: at most 1 TiB in your own top-level /project folder (shared data goes to the data repo)
 
 
-def own_folder_chart(data, groups):
-    """One bar per group: what the user keeps in /project/<group>/<user>/ (from the my-files scan) against the
-    1 TiB rule; the axis stops at twice the rule, so a bigger folder fills the track and the number tells."""
+def own_folder_chart(data, groups, has_folder=None):
+    """One bar per group where /project/<group>/<user>/ exists: what the user keeps there (from the my-files scan,
+    0 when the scan found nothing) against the 1 TiB rule; the axis stops at twice the rule, so a bigger folder
+    fills the track and the number tells."""
+    has_folder = has_folder or (lambda g: os.path.isdir(f"/project/{g}/{c.USER}"))
     rows = []
     for g in groups:
         key = f"{g}/{c.USER}"
         mine = [r for r in data["rows"] if r[0] == key or r[0].startswith(key + "/")]
-        if not mine:
+        if not mine and not has_folder(g):
             continue
         files = sum(r[1] for r in mine)
         if any(r[2] is None for r in mine):
