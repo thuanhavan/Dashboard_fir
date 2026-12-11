@@ -113,7 +113,7 @@ class LabPageTests(unittest.TestCase):
         kpis, grid, alerts, colors = self.run_lab()
         self.assertEqual(kpis.count('class="kpi"'), 6)                                      # no new tile
         self.assertLess(grid.index("Jobs finished per day"), grid.index('<h2 class="sec">Arbutus cloud</h2>'))   # last section
-        for title in ("Arbutus quotas · as of 2026-12-11", "Arbutus vCPUs and RAM by VM · as of 2026-12-11", "Arbutus VMs · 1 · as of 2026-12-11"):
+        for title in ("Arbutus quotas · as of 2026-12-11 03:05", "Arbutus vCPUs and RAM by VM · as of 2026-12-11 03:05", "Arbutus VMs · 1 · as of 2026-12-11 03:05"):
             self.assertIn(f"<h3>{title}</h3>", grid, title)
         self.assertIn("gaig-web", grid)
         self.assertEqual(alerts, [])                                                        # cloud quotas never raise a Fir alert
@@ -123,7 +123,7 @@ class LabPageTests(unittest.TestCase):
         self.assertIn("No data yet", grid)
         self.assertNotIn("Arbutus VMs", grid)
         kpis, grid, alerts, colors = self.run_lab(arbutus=lambda: dict(ARB, stale=True))
-        self.assertIn("Arbutus quotas · as of 2026-12-11 ⚠ stale", grid)
+        self.assertIn("Arbutus quotas · as of 2026-12-11 03:05 ⚠ stale", grid)
         kpis, grid, alerts, colors = self.run_lab(arbutus=boom(OSError("disk gone")))
         self.assertIn("no data · OSError: disk gone", grid)
         self.assertIn("Space quota", grid)
@@ -407,6 +407,14 @@ class ShellTests(unittest.TestCase):
                 time.sleep(0.02)
         self.assertEqual(server._cache[("lab", 7)][1], "<html>lab 2</html>")
         self.assertEqual(built, ["lab", "lab"])
+
+    def test_tick_refreshes_arbutus_before_the_pages(self):
+        from firdash import server
+        order = []
+        with mock.patch.object(server.arbutus, "auto_refresh", lambda: order.append("arbutus")), \
+                mock.patch.object(server, "refresh_all", lambda: order.append("pages")):
+            server.tick()
+        self.assertEqual(order, ["arbutus", "pages"])
 
     def test_warm_builds_both_default_pages(self):
         from firdash import server

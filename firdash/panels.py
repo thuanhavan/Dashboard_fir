@@ -220,7 +220,7 @@ STATE_HELP = {"On disk": "copied in, no tape copy yet", "Archiving in progress":
               "On tape": "disk copy released; free of the disk quota"}
 
 
-REFRESH_CMD = "/project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard/bin/firdash-refresh-stats"
+REFRESH_CMD = "/project/def-kanj241/A04_GAIG_pipelines/fir-dashboard/bin/firdash-refresh-stats"
 REFRESH_NOTE = (f'<p class="muted">To refresh the nearline charts: log in to Fir with SSH (a login node) and run '
                 f'<code>{REFRESH_CMD}</code> (1 to 5 min). The dashboard itself runs on compute nodes, which cannot see /nearline.</p>')
 
@@ -607,8 +607,8 @@ ARBUTUS_ROWS = [("vCPUs", "vcpus", lambda v: f"{v:,.0f}"),
                 ("Volume space", "gigabytes", lambda v: f"{v:,.0f} GB"),
                 ("Instances", "instances", lambda v: f"{v:,.0f}"),
                 ("Floating IPs", "floating_ips", lambda v: f"{v:,.0f}")]
-ARBUTUS_NOTE = (f'<p class="muted">To refresh: on a login node, with the credential in ~/.firdash/arbutus-appcred.json, run '
-                f'<code>{REFRESH_CMD}</code>.</p>')
+ARBUTUS_NOTE = (f'<p class="muted">Updated every 5 min while the dashboard of a member who holds the Arbutus credential '
+                f'(~/.firdash/arbutus-appcred.json) is running. By hand, with the credential: <code>{REFRESH_CMD}</code>.</p>')
 
 
 def age_text(created, now=None):
@@ -707,8 +707,8 @@ def arbutus_vm_table(data, now=None):
 def arbutus_cards(data, now=None):
     """The three Lab cards for the Arbutus project from arbutus.load(); one 'no data yet' card when data is None."""
     if not data:
-        return [card("Arbutus cloud", '<p class="muted">No data yet: nobody has run the refresh script with the Arbutus credential.</p>' + ARBUTUS_NOTE)]
-    asof = data.get("asof") or data.get("time", "")[:10]
+        return [card("Arbutus cloud", '<p class="muted">No data yet: no dashboard or refresh run with the Arbutus credential has saved a copy.</p>' + ARBUTUS_NOTE)]
+    asof = data.get("time") or data.get("asof", "")
     n = len(data.get("servers", []))
     loose = sum(1 for f in data.get("floating_ips", []) if not f.get("attached"))
     notes = f'<p class="muted">Project {esc(data.get("project", {}).get("name") or data.get("project", {}).get("id", ""))} · collected {esc(data.get("time", ""))}'

@@ -33,7 +33,7 @@ The OpenStack REST API, read with `urllib` only (the repo is standard library on
   credential named `arbutus_dashboard` in Horizon. Never in the repo: `.gitignore` lists `arbutus-appcred.json`,
   `*-openrc.sh` and `clouds.yaml` (the two files Horizon offers for download hold the secret too). It is read
   from the home directory only, never from, copied to or documented under the shared repo folder
-  `/project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard`, which the whole group can read. A
+  `/project/def-kanj241/A04_GAIG_pipelines/fir-dashboard`, which the whole group can read. A
   credential file readable by group or others is refused with a message that says to chmod 600 it. Error
   messages never include the secret or a response body (the auth reply could echo the request).
 - **Where.** Same nightly-source pattern as the nearline scan: `bin/firdash-refresh-stats` on a login node
@@ -120,6 +120,20 @@ when the credential is present; on anyone else's account it prints the one-line 
   file gives the warning; a broken file gives a "no data ·" card, not an exception.
 - Manual, on Fir: run the refresh script on a login node, then `bin/firdash --html lab.html` and check the
   section at desktop and phone widths.
+
+## Amendment, 2026-12-11 (same day): automatic 5-minute update
+
+Fang asked for the section to update by itself on the 5-minute clock. Checked first: Fir compute nodes reach
+both Keystone hostnames (HTTP 200 from a compute node), so the rule above, "the dashboard never calls the API",
+is replaced by this one: the dashboard of a member who holds the credential file collects and saves
+`arbutus.json` on every beat of the page clock (`server.tick()` -> `arbutus.auto_refresh()`, before the pages
+are rebuilt) and once at start-up. Every other member's dashboard finds no credential, makes no call, and only
+reads the file. A failed call is one line on stderr and leaves the previous file. The Lab page reads the file
+uncached, and the titles show the collection time, not just the date. Limit: with no credential holder's
+dashboard running nothing updates (the 3 h JupyterHub session ends); the cards then keep the last state and its
+time. An always-on writer would need the credential somewhere that runs unattended (for example cron on the
+gaig VM publishing the JSON for the dashboards to fetch); not done here. The shared copy's path is now
+`/project/def-kanj241/A04_GAIG_pipelines/fir-dashboard` (the old C01_pipelines path is a symlink to it).
 
 ## Rollback
 

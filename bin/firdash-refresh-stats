@@ -7,7 +7,7 @@ save var/stats/arbutus.json; without the credential that part is skipped and the
 Run on a login node, where /nearline is mounted and the Arbutus API is reachable; JupyterHub sessions on compute
 nodes read the copies and never call the API.
 Daily cron on login1 (Alliance writes the files at about 01:00 Fir time):
-    0 3 * * * /project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard/bin/firdash-refresh-stats
+    0 3 * * * /project/def-kanj241/A04_GAIG_pipelines/fir-dashboard/bin/firdash-refresh-stats
 """
 import os
 import sys

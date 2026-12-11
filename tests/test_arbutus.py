@@ -257,6 +257,27 @@ class SavedFileTests(unittest.TestCase):
         with open(os.path.join(self.a.name, "arbutus.json")) as f:
             self.assertEqual(json.load(f)["time"], "2026-12-01 03:05")
 
+    def test_auto_refresh_is_a_no_op_without_the_credential_and_never_raises(self):
+        calls = []
+        self.assertFalse(arbutus.auto_refresh(os.path.join(self.a.name, "nope.json"), lambda *a, **k: calls.append(a)))
+        self.assertEqual(calls, [])                                             # no credential: no API call at all
+        cred = os.path.join(self.a.name, "cred.json")
+        with open(cred, "w") as f:
+            json.dump(CRED, f)
+        os.chmod(cred, 0o600)
+        if os.stat(cred).st_mode & 0o077:
+            self.skipTest("this filesystem ignores chmod")
+        self.assertTrue(arbutus.auto_refresh(cred, FakeFetch()))
+        self.assertTrue(os.path.exists(os.path.join(self.a.name, "arbutus.json")))
+        saved = os.path.join(self.a.name, "arbutus.json")
+        with open(saved) as f:
+            before = f.read()
+        with mock.patch("sys.stderr") as err:
+            self.assertFalse(arbutus.auto_refresh(cred, FakeFetch(fail={"v2.1/limits"})))
+        self.assertNotIn("s3cr3t", "".join(str(c_) for c_ in err.write.call_args_list))
+        with open(saved) as f:
+            self.assertEqual(f.read(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

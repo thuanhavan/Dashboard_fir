@@ -24,7 +24,7 @@ Data comes from `diskusage_report`, `lfs quota` (per-group project ID; `df` misr
 
 Everyone runs it under their own account and sees their own quotas, jobs and fairshare, plus the per-user
 storage of the groups they belong to. The shared copy for **def-kanj241** members is
-`/project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard`.
+`/project/def-kanj241/A04_GAIG_pipelines/fir-dashboard`.
 
 **Web link:** open <https://fir.gaig.ca> and click **Open dashboard**. It signs in with your Fir account + Duo and
 starts a small JupyterHub session (1 core, 2 GB, 3 h, `def-kanj241_cpu`; no Server Options form); the dashboard
@@ -34,7 +34,7 @@ queue for hours; the hub form allows at most 5 h); if one is already running it 
 One-time setup, on Fir (SSH, or a Terminal in JupyterLab):
 
 ```bash
-/project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard/bin/firdash-jupyter-setup
+/project/def-kanj241/A04_GAIG_pipelines/fir-dashboard/bin/firdash-jupyter-setup
 ```
 
 then stop any running JupyterHub server once: open <https://jupyterhub.fir.alliancecan.ca/hub/home> (or, inside
@@ -55,17 +55,19 @@ the saved scan, never scan themselves. When a
 scan exists the /nearline charts use it instead of the nightly stats, and the Lab page shows "/nearline by state" and
 "Files not yet on tape". The setup command does the same refresh. Compute
 nodes cannot see /nearline, so a Slurm job cannot do this, but a daily cron entry on login1 can
-(`crontab -e`, add `0 3 * * * /project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard/bin/firdash-refresh-stats`;
+(`crontab -e`, add `0 3 * * * /project/def-kanj241/A04_GAIG_pipelines/fir-dashboard/bin/firdash-refresh-stats`;
 Alliance writes the nightly files at about 01:00). A home-folder copy in `~/.firdash/stats/` is the fallback when
 the shared folder is not writable.
 
 ### Arbutus (cloud) data
 
-The Lab page ends with an "Arbutus cloud" section. Its data is not live: `bin/firdash-refresh-stats` reads the
-project through the OpenStack REST API (Keystone, Nova, Cinder, Neutron, Glance; `urllib` only) and saves
-`var/stats/arbutus.json` next to the nearline copies, and the cards show "as of <date>" (a file older than 2 days
-is marked stale; no file gives a "no data yet" card). The dashboard process itself never calls the API: it runs
-on compute nodes, and the login node is where the API is reachable.
+The Lab page ends with an "Arbutus cloud" section. The project is read through the OpenStack REST API (Keystone,
+Nova, Cinder, Neutron, Glance; `urllib` only) and saved as `var/stats/arbutus.json` next to the nearline copies;
+the cards show "as of <date time>" (a file older than 2 days is marked stale; no file gives a "no data yet" card).
+The file is rewritten every 5 minutes, on the page clock, by the dashboard of any member who holds the credential
+(Fir compute nodes reach the API), and by `bin/firdash-refresh-stats` when run by hand. So the section is at most
+about 10 minutes old for everyone while a credential holder's dashboard session is running, and keeps its last
+state, with its time, when none is.
 
 Only one member needs the credential; everyone else reads the saved file. It is an OpenStack **application
 credential** (named `arbutus_dashboard`) and lives only in `~/.firdash/arbutus-appcred.json` of that member's

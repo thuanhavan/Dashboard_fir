@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+from . import arbutus
 from . import collectors as c
 from .collectors import USER
 from .render import CACHE_TTL, DEFAULT_DAYS, build, code_version, normalise
@@ -163,13 +164,21 @@ def refresh_all():
         _refresh_async(key)
 
 
+def tick():
+    """One beat of the clock: first the Arbutus copy (only when this user holds the credential; a no-op for
+    everyone else), then every page, so the rebuilt pages read the file just written."""
+    arbutus.auto_refresh()
+    refresh_all()
+
+
 def keep_fresh():
-    """Daemon thread: refresh_all() every CACHE_TTL seconds, on the same clock as the page reload.
+    """Daemon thread: tick() every CACHE_TTL seconds, on the same clock as the page reload.
     New code is picked up only through the restart link (the maintainer's choice: no unasked restarts)."""
     def loop():
+        arbutus.auto_refresh()
         while True:
             time.sleep(CACHE_TTL)
-            refresh_all()
+            tick()
     threading.Thread(target=loop, daemon=True).start()
 
 

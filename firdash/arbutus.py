@@ -1,14 +1,16 @@
 """Arbutus (Alliance OpenStack cloud) project: quotas, VMs and volumes.
 
-Collected on a login node by bin/firdash-refresh-stats through the OpenStack REST API (urllib only) with an
-application credential that lives only in ~/.firdash/arbutus-appcred.json, saved as var/stats/arbutus.json next to
-the nearline copies, and read from there by the Lab page. The dashboard process never calls the API: it runs on
-compute nodes, and only one member needs the credential.
+Collected through the OpenStack REST API (urllib only) with an application credential that lives only in
+~/.firdash/arbutus-appcred.json, saved as var/stats/arbutus.json next to the nearline copies, and read from there
+by the Lab page. Two writers: the dashboard of a member who holds the credential, every 5 minutes on the page
+clock (auto_refresh; Fir compute nodes reach the API), and bin/firdash-refresh-stats by hand. Everyone else's
+dashboard only reads the file; only one member needs the credential.
 """
 import datetime as dt
 import json
 import os
 import stat
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -178,6 +180,20 @@ def refresh(path=CRED, fetch=_fetch):
     q = data["quotas"]["vcpus"]
     return (f"arbutus: {data['project']['name'] or data['project']['id']} · {len(data['servers'])} VMs · "
             f"{q['used']}/{q['limit']} vCPUs · saved {saved}")
+
+
+def auto_refresh(path=CRED, fetch=_fetch):
+    """The dashboard's own 5-minute clock (server.keep_fresh): collect and save when this user holds the credential,
+    do nothing otherwise. Never raises: a failure is one line on stderr and the previous file stays. True when saved."""
+    try:
+        cred = credential(path)
+        if cred is None:
+            return False
+        data = collect(Client(cred, fetch))
+        return bool(c._save_stats(STATS_NAME, data))
+    except Exception as e:  # noqa: BLE001 - the page clock must keep running
+        print(f"arbutus: refresh failed, previous {STATS_NAME} kept: {str(e)[:160]}", file=sys.stderr)
+        return False
 
 
 def load(now=None):

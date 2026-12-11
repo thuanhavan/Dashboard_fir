@@ -345,17 +345,17 @@ class ArbutusPanelTests(unittest.TestCase):
     def test_cards(self):
         cards = p.arbutus_cards(ARB, NOW)
         self.assertEqual(len(cards), 3)
-        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11</h3>", cards[0])
+        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 03:05</h3>", cards[0])
         self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM.", cards[0])
         self.assertNotIn("Stale", cards[0])
         self.assertIn("bin/firdash-refresh-stats</code>", cards[0])
-        self.assertIn("<h3>Arbutus vCPUs and RAM by VM · as of 2026-12-11</h3>", cards[1])
-        self.assertIn("<h3>Arbutus VMs · 3 · as of 2026-12-11</h3>", cards[2])
+        self.assertIn("<h3>Arbutus vCPUs and RAM by VM · as of 2026-12-11 03:05</h3>", cards[1])
+        self.assertIn("<h3>Arbutus VMs · 3 · as of 2026-12-11 03:05</h3>", cards[2])
         self.assertIn("Owners are not visible", cards[2])
 
     def test_cards_stale_and_missing(self):
         cards = p.arbutus_cards(dict(ARB, stale=True), NOW)
-        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 ⚠ stale</h3>", cards[0])
+        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 03:05 ⚠ stale</h3>", cards[0])
         self.assertIn("⚠ Stale: the saved file is more than 2 days old.", cards[0])
         cards = p.arbutus_cards(None)
         self.assertEqual(len(cards), 1)
