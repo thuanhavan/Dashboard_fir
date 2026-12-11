@@ -1,0 +1,13 @@
+{
+ "application_credential": {
+  "id": "cred-id",
+  "name": "arbutus_dashboard",
+  "expires_at": "2027-06-30T00:00:00.000000",
+  "roles": [
+   {
+    "name": "member"
+   }
+  ],
+  "project_id": "p0000000000000000000000000000001"
+ }
+}

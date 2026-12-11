@@ -50,6 +50,14 @@ def status_rows():
         rows.append(("Nightly stats", d, "") if d else ("Nightly stats", "not found", "warn"))
     except Exception:  # noqa: BLE001
         rows.append(("Nightly stats", "unknown", "bad"))
+    try:
+        from . import arbutus
+        from .panels import credential_note
+        text, cls = credential_note(cached("arbutus", 60, lambda: arbutus.load()))
+        if text:
+            rows.append(("Arbutus", text, cls))
+    except Exception:  # noqa: BLE001
+        pass
     return rows
 
 

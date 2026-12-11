@@ -24,6 +24,9 @@ STATS_NAME = "arbutus.json"
 URL_NAME = "arbutus-url"
 STALE_DAYS = 2
 TIMEOUT = 20
+HISTORY_DAYS = 400
+QUOTA_KEYS = ("vcpus", "ram_mb", "gigabytes", "instances", "volumes", "floating_ips")
+WORLD = ("0.0.0.0/0", "::/0")
 SERVICES = {"compute": "compute", "volume": "volumev3", "network": "network", "image": "image"}
 
 
@@ -87,6 +90,9 @@ class Client:
             raise RuntimeError("Keystone answered without a token")
         tok = reply.get("token", {})
         self.project = tok.get("project", {})
+        self.user_id = (tok.get("user") or {}).get("id", "")
+        self.cred_id = cred["id"]
+        self.identity = tokens_url(cred.get("auth_url"))[:-len("/auth/tokens")]
         self.endpoints = {}
         for entry in tok.get("catalog", []):
             pub = [e["url"] for e in entry.get("endpoints", []) if e.get("interface") == "public"]
@@ -98,6 +104,64 @@ class Client:
         if kind not in self.endpoints:
             raise RuntimeError(f"no public {kind} endpoint in the catalog")
         return self.fetch(self.endpoints[kind] + path, token=self.token)[1]
+
+    def credential_info(self):
+        """{"name", "expires_at"} of the application credential in use (expires_at None = never); None when Keystone
+        will not say."""
+        try:
+            ac = self.fetch(f"{self.identity}/users/{self.user_id}/application_credentials/{self.cred_id}",
+                            token=self.token)[1]["application_credential"]
+            return {"name": ac.get("name", ""), "expires_at": ac.get("expires_at")}
+        except Exception:  # noqa: BLE001 - nice to have; the collection does not depend on it
+            return None
+
+
+def open_ports(rules):
+    """Sorted, de-duplicated labels ('tcp 22', 'tcp 8000-8100', 'icmp', 'all ports') for the ingress rules that let
+    the whole internet in (remote 0.0.0.0/0 or ::/0, or no remote at all). Rules limited to another security group
+    or to a narrower prefix are not listed."""
+    out = set()
+    for r in rules:
+        if r.get("direction") != "ingress" or r.get("remote_group_id"):
+            continue
+        if r.get("remote_ip_prefix") not in WORLD + (None,):
+            continue
+        proto, lo, hi = r.get("protocol"), r.get("port_range_min"), r.get("port_range_max")
+        if proto in (None, "any", "0"):
+            out.add("all ports")
+        elif proto in ("icmp", "ipv6-icmp", "icmpv6"):
+            out.add("icmp")
+        elif lo is None:
+            out.add(f"{proto} all ports")
+        else:
+            out.add(f"{proto} {lo}" if lo == hi else f"{proto} {lo}-{hi}")
+    return sorted(out, key=_port_rank)
+
+
+def _port_rank(label):
+    """'all ports' first, then by protocol and first port number."""
+    w = label.split()
+    return (label != "all ports", w[0], int(w[1].split("-")[0]) if len(w) > 1 and w[1][0].isdigit() else -1)
+
+
+def with_history(data, prev):
+    """data plus "history": one point per UTC day ({"d": "YYYY-MM-DD", "q": {key: [used, limit]}}, today's replaced
+    by this collection), carried over from the previous copy and capped at HISTORY_DAYS. Feeds the trend chart."""
+    hist = {h["d"]: h for h in ((prev or {}).get("history") or []) if isinstance(h, dict) and "d" in h and "q" in h}
+    day = dt.datetime.fromtimestamp(data.get("ts") or time.time(), dt.timezone.utc).strftime("%Y-%m-%d")
+    point = {"d": day, "q": {k: [v.get("used", 0), v.get("limit", -1)] for k, v in data.get("quotas", {}).items()}}
+    hist[day] = point
+    hist = [hist[d] for d in sorted(hist)][-HISTORY_DAYS:]
+    return dict(data, history=hist)
+
+
+def _read(path):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
 
 
 def _pair(absolute, used, limit):
@@ -113,6 +177,12 @@ def collect(client, now=None):
     fips = client.get("network", "/v2.0/floatingips")["floatingips"]
     servers = client.get("compute", "/servers/detail")["servers"]
     volumes = client.get("volume", "/volumes/detail")["volumes"]
+    try:   # ports open to the internet, per security-group name; the collection survives without it
+        groups = {g.get("name", ""): open_ports(g.get("security_group_rules", []))
+                  for g in client.get("network", "/v2.0/security-groups")["security_groups"]}
+    except Exception:  # noqa: BLE001
+        groups = None
+    names = {s["id"]: s.get("name", s["id"]) for s in servers}
 
     by_server = {}
     for v in volumes:
@@ -155,6 +225,9 @@ def collect(client, now=None):
                     "flavor": fl.get("name", ""), "vcpus": fl.get("vcpus", 0) or 0, "ram_mb": fl.get("ram", 0) or 0,
                     "root_gb": root, "disk_gb": sum(v.get("size", 0) or 0 for v in vols), "image": name,
                     "private": private, "floating": floating, "created": s.get("created", ""),
+                    "open": None if groups is None else sorted({p for g in s.get("security_groups") or []
+                                                                for p in groups.get(g.get("name", ""), [])},
+                                                               key=_port_rank),
                     "volumes": [{"name": v.get("name") or v["id"], "size_gb": v.get("size", 0) or 0} for v in vols]})
     out.sort(key=lambda s: (-s["vcpus"], -s["ram_mb"], s["name"]))
     # "ts" (UTC seconds) is what readers compare and show in their own timezone: the publisher's clock is UTC, Fir's is not
@@ -167,6 +240,11 @@ def collect(client, now=None):
                        "volumes": _pair(cinder, "totalVolumesUsed", "maxTotalVolumes"),
                        "floating_ips": {"used": fipq.get("used", len(fips)), "limit": fipq.get("limit", -1)}},
             "floating_ips": [{"address": f.get("floating_ip_address", ""), "attached": bool(f.get("port_id"))} for f in fips],
+            "volumes": sorted(({"name": v.get("name") or f"unnamed {v['id'][:8]}", "size_gb": v.get("size", 0) or 0, "status": v.get("status", ""),
+                                "bootable": str(v.get("bootable")).lower() == "true", "created": v.get("created_at", ""),
+                                "servers": [names.get(a.get("server_id"), a.get("server_id") or "?") for a in v.get("attachments", [])]}
+                               for v in volumes), key=lambda v: (-v["size_gb"], v["name"])),
+            "credential": client.credential_info(),
             "servers": out}
 
 
@@ -176,7 +254,7 @@ def refresh(path=CRED, fetch=_fetch):
     cred = credential(path)
     if cred is None:
         return f"arbutus: no credential at {path}; skipped, previous {STATS_NAME} kept"
-    data = collect(Client(cred, fetch))
+    data = with_history(collect(Client(cred, fetch)), c.newest_stats(STATS_NAME))
     saved = c._save_stats(STATS_NAME, data)
     if not saved:
         raise RuntimeError(f"could not write {STATS_NAME} to any of {', '.join(c.STATS_DIRS)}")
@@ -192,7 +270,7 @@ def auto_refresh(path=CRED, fetch=_fetch):
         cred = credential(path)
         if cred is None:
             return False
-        data = collect(Client(cred, fetch))
+        data = with_history(collect(Client(cred, fetch)), c.newest_stats(STATS_NAME))
         return bool(c._save_stats(STATS_NAME, data))
     except Exception as e:  # noqa: BLE001 - the page clock must keep running
         print(f"arbutus: refresh failed, previous {STATS_NAME} kept: {str(e)[:160]}", file=sys.stderr)
@@ -206,7 +284,7 @@ def publish(out, path=CRED, fetch=_fetch):
     cred = credential(path)
     if cred is None:
         raise RuntimeError(f"no credential at {path}")
-    data = collect(Client(cred, fetch))
+    data = with_history(collect(Client(cred, fetch)), _read(out))
     tmp = f"{out}.{os.getpid()}.tmp"
     with open(tmp, "w") as f:
         json.dump(data, f)

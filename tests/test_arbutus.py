@@ -43,6 +43,10 @@ class FakeFetch:
             return {}, fixture("cinder_volumes.json")
         if path == "v2.0/quotas/p0000000000000000000000000000001/details.json":
             return {}, fixture("neutron_quota.json")
+        if path == "v2.0/security-groups":
+            return {}, fixture("neutron_security_groups.json")
+        if path == "v3/users/u-owner/application_credentials/cred-id":
+            return {}, fixture("keystone_appcred.json")
         if path == "v2.0/floatingips":
             return {}, fixture("neutron_floatingips.json")
         if path == "v2/images/img-ubuntu":
@@ -135,6 +139,44 @@ class CollectTests(unittest.TestCase):
         flavor_calls = [u for u, _, _ in fetch.calls if "/flavors/" in u]
         self.assertEqual(len(flavor_calls), 2)                                             # fl-p8 fetched once for two servers
         self.assertEqual(sum("/v2/images/" in u for u, _, _ in fetch.calls), 2)            # img-ubuntu and img-gone (404)
+
+    def test_volumes_credential_and_open_ports(self):
+        data, fetch = self.collect()
+        self.assertEqual([(v["name"], v["size_gb"], v["servers"]) for v in data["volumes"]],
+                         [("gaig-db-data", 1000, ["gaig-db"]), ("gaig-web-data", 100, ["gaig-web"]), ("spare", 60, []), ("gaig-db-root", 40, ["gaig-db"])])
+        self.assertTrue(data["volumes"][3]["bootable"])
+        self.assertEqual(data["volumes"][2]["status"], "available")
+        self.assertEqual(data["credential"], {"name": "arbutus_dashboard", "expires_at": "2027-06-30T00:00:00.000000"})
+        by = {s["name"]: s["open"] for s in data["servers"]}
+        self.assertEqual(by["gaig-web"], ["icmp", "tcp 22", "tcp 80", "tcp 443", "tcp 8000-8100"])   # 5432 is limited to 10/8, not listed
+        self.assertEqual(by["gaig-db"], ["icmp", "tcp 22"])
+        self.assertEqual(by["gaig-old"], [])
+        # both extras are optional: without them the collection still works
+        data, _ = self.collect(fail={"v2.0/security-groups", "v3/users/u-owner/application_credentials/cred-id"})
+        self.assertIsNone(data["credential"])
+        self.assertEqual({s["open"] for s in data["servers"]}, {None})
+        self.assertEqual(len(data["servers"]), 3)
+
+    def test_open_ports_rules(self):
+        R = lambda **k: dict({"direction": "ingress", "protocol": None, "port_range_min": None, "port_range_max": None,
+                              "remote_ip_prefix": None, "remote_group_id": None}, **k)
+        self.assertEqual(arbutus.open_ports([R()]), ["all ports"])                              # no protocol, no remote: everything
+        self.assertEqual(arbutus.open_ports([R(protocol="tcp", remote_ip_prefix="0.0.0.0/0")]), ["tcp all ports"])
+        self.assertEqual(arbutus.open_ports([R(direction="egress"), R(remote_group_id="x"), R(protocol="tcp", port_range_min=22, port_range_max=22, remote_ip_prefix="192.0.2.0/24")]), [])
+
+    def test_history_one_point_per_day(self):
+        d1 = {"ts": 1797000000, "quotas": {"vcpus": {"used": 20, "limit": 25}}}
+        day = dt.datetime.fromtimestamp(1797000000, dt.timezone.utc).strftime("%Y-%m-%d")
+        h1 = arbutus.with_history(d1, None)
+        self.assertEqual(h1["history"], [{"d": day, "q": {"vcpus": [20, 25]}}])
+        d2 = {"ts": 1797000300, "quotas": {"vcpus": {"used": 21, "limit": 25}}}
+        self.assertEqual(arbutus.with_history(d2, h1)["history"], [{"d": day, "q": {"vcpus": [21, 25]}}])   # same day: replaced
+        d3 = {"ts": 1797000000 + 86400, "quotas": {"vcpus": {"used": 22, "limit": 25}}}
+        h3 = arbutus.with_history(d3, arbutus.with_history(d2, h1))
+        self.assertEqual([p["q"]["vcpus"][0] for p in h3["history"]], [21, 22])
+        old = {"history": [{"d": f"2000-01-{i:02d}", "q": {}} for i in range(1, 29)] * 20 + ["junk"]}
+        self.assertEqual(len(arbutus.with_history(d1, old)["history"]), 29)                     # junk dropped, days de-duplicated... kept sorted
+        self.assertNotIn("history", d1)                                                        # the input is not modified
 
     def test_unlimited_quota_kept_as_minus_one(self):
         fetch = FakeFetch()
@@ -296,6 +338,14 @@ class SavedFileTests(unittest.TestCase):
         with open(out) as f:
             text = f.read()
         self.assertEqual(len(json.loads(text)["servers"]), 3)
+        self.assertEqual(len(json.loads(text)["history"]), 1)
+        with open(out, "w") as f:                                               # yesterday's point survives the next run
+            json.dump({"history": [{"d": "2000-01-01", "q": {"vcpus": [1, 2]}}]}, f)
+        arbutus.publish(out, self.good_cred(), FakeFetch())
+        with open(out) as f:
+            text = f.read()
+        self.assertEqual([h["d"] for h in json.loads(text)["history"]][0], "2000-01-01")
+        self.assertEqual(len(json.loads(text)["history"]), 2)
         self.assertNotIn("s3cr3t", text)
         with self.assertRaises(RuntimeError):
             arbutus.publish(out, self.good_cred(), FakeFetch(fail={"v2.1/limits"}))

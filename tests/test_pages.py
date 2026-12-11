@@ -116,6 +116,8 @@ class LabPageTests(unittest.TestCase):
         for title in ("Arbutus quotas · as of 2026-12-11 03:05", "Arbutus vCPUs and RAM by VM · as of 2026-12-11 03:05", "Arbutus VMs · 1 · as of 2026-12-11 03:05"):
             self.assertIn(f"<h3>{title}</h3>", grid, title)
         self.assertIn("gaig-web", grid)
+        for title in ("Arbutus volumes", "Arbutus quota trend", "Arbutus ports open to the internet"):
+            self.assertIn(f"<h3>{title}", grid, title)
         self.assertEqual(alerts, [])                                                        # cloud quotas never raise a Fir alert
         self.assertNotIn("gaig-web", colors)                                                # VM colours stay out of the member palette
         # missing file: one card that says so; stale file: the warning; broken reader: a 'no data' card, no exception

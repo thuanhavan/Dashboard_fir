@@ -149,6 +149,29 @@ in their own local time. Trade-offs accepted: a second copy of the credential, o
 it; root there administers VMs of this same project anyway); the VM list (names, flavors, addresses) is
 readable by anyone who learns the address, which is why it is an unguessable path kept out of git.
 
+## Amendment 3, 2026-12-11: volumes, trend, open ports, credential expiry
+
+Asked for by Fang after the first real data showed volume space at 94 % and volumes at 8 of 10.
+
+- **Volumes** (`data["volumes"]`, from the same Cinder `/volumes/detail`): name (unnamed ones as "unnamed" + the
+  first 8 characters of the id), size, attached VM names, status, bootable, created. Card "Arbutus volumes":
+  biggest first, unattached rows amber with their total, since they hold quota for nothing.
+- **Trend** (`data["history"]`): one point per UTC day, `{"d", "q": {quota: [used, limit]}}`, today's point
+  replaced at every collection, carried over from the previous copy by whoever writes (`with_history`), capped
+  at 400 days. Card "Arbutus quota trend": % of quota per day for the five quotas, last 90 days; from 7 points
+  on, a sentence with the growth of volume space per day and the days left at that rate. It starts on the day
+  of this change; there is no older data to backfill.
+- **Open ports** (`server["open"]`, from Neutron `/v2.0/security-groups` joined to each server's group names):
+  ingress rules that admit 0.0.0.0/0 or ::/0. Card "Arbutus ports open to the internet": public VMs first; a
+  public VM with more than tcp 22, 80, 443 and icmp open is amber; a VM without a floating IP is marked not
+  reachable. Rules limited to a prefix or another group are not listed.
+- **Credential expiry** (`data["credential"]`, Keystone
+  `/v3/users/<user>/application_credentials/<id>`): shown under the quota chart and as an "Arbutus" row in the
+  sidebar, amber in the last 14 days, red once expired.
+
+The security-group and credential lookups are optional: if either fails the rest is still collected and the
+card or note says the copy has no such data.
+
 ## Rollback
 
 Delete `var/stats/arbutus.json` (the card says "no data yet") or revert the commit; no other data format

@@ -43,7 +43,7 @@ def build_lab(days):
     accts = tuple(sorted(accounts))
     tasks = {"st": lambda: cache.storage(),   # looked up at call time so tests can patch cache.storage
              "nd": lambda: cached("nodes", CACHE_TTL, c.nodes),
-             "arb": lambda: arbutus.load()}   # reads the saved file, uncached, so a rebuild always sees the copy just written
+             "arb": lambda: cached("arbutus", 60, lambda: arbutus.load())}   # 60 s: shared with the sidebar within one build, fresh at every 5-min rebuild
     if accts:
         # Only usage and waits use the storage TTL (10 min): slow-changing, one slurmdbd query each.
         tasks.update({"now": lambda: cached(("now", accts), CACHE_TTL, c.queue_now, accounts),

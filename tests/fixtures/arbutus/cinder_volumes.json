@@ -1,9 +1,67 @@
-{"volumes": [
-  {"id": "v-web-data", "name": "gaig-web-data", "size": 100, "status": "in-use", "bootable": "false",
-   "attachments": [{"server_id": "s-web", "device": "/dev/vdb", "volume_id": "v-web-data"}], "volume_type": "Default"},
-  {"id": "v-db-root", "name": "gaig-db-root", "size": 40, "status": "in-use", "bootable": "true",
-   "attachments": [{"server_id": "s-db", "device": "/dev/vda", "volume_id": "v-db-root"}], "volume_type": "Default",
-   "volume_image_metadata": {"image_id": "img-rocky", "image_name": "Rocky-9-x64-2025-01", "disk_format": "qcow2"}},
-  {"id": "v-db-data", "name": "gaig-db-data", "size": 1000, "status": "in-use", "bootable": "false",
-   "attachments": [{"server_id": "s-db", "device": "/dev/vdb", "volume_id": "v-db-data"}], "volume_type": "Default"},
-  {"id": "v-spare", "name": "spare", "size": 0, "status": "available", "bootable": "false", "attachments": [], "volume_type": "Default"}]}
+{
+ "volumes": [
+  {
+   "id": "v-web-data",
+   "name": "gaig-web-data",
+   "size": 100,
+   "status": "in-use",
+   "bootable": "false",
+   "attachments": [
+    {
+     "server_id": "s-web",
+     "device": "/dev/vdb",
+     "volume_id": "v-web-data"
+    }
+   ],
+   "volume_type": "Default",
+   "created_at": "2025-03-04T10:00:00.000000"
+  },
+  {
+   "id": "v-db-root",
+   "name": "gaig-db-root",
+   "size": 40,
+   "status": "in-use",
+   "bootable": "true",
+   "attachments": [
+    {
+     "server_id": "s-db",
+     "device": "/dev/vda",
+     "volume_id": "v-db-root"
+    }
+   ],
+   "volume_type": "Default",
+   "volume_image_metadata": {
+    "image_id": "img-rocky",
+    "image_name": "Rocky-9-x64-2025-01",
+    "disk_format": "qcow2"
+   },
+   "created_at": "2026-11-20T10:00:00.000000"
+  },
+  {
+   "id": "v-db-data",
+   "name": "gaig-db-data",
+   "size": 1000,
+   "status": "in-use",
+   "bootable": "false",
+   "attachments": [
+    {
+     "server_id": "s-db",
+     "device": "/dev/vdb",
+     "volume_id": "v-db-data"
+    }
+   ],
+   "volume_type": "Default",
+   "created_at": "2026-11-20T10:00:00.000000"
+  },
+  {
+   "id": "v-spare",
+   "name": "spare",
+   "size": 60,
+   "status": "available",
+   "bootable": "false",
+   "attachments": [],
+   "volume_type": "Default",
+   "created_at": "2026-06-01T10:00:00.000000"
+  }
+ ]
+}

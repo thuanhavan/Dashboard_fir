@@ -344,7 +344,7 @@ class ArbutusPanelTests(unittest.TestCase):
 
     def test_cards(self):
         cards = p.arbutus_cards(ARB, NOW)
-        self.assertEqual(len(cards), 3)
+        self.assertEqual(len(cards), 6)
         self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 03:05</h3>", cards[0])
         self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM.", cards[0])
         self.assertNotIn("Stale", cards[0])
@@ -364,5 +364,59 @@ class ArbutusPanelTests(unittest.TestCase):
 
     def test_cards_survive_a_broken_file(self):
         cards = p.arbutus_cards({"time": "2026-12-11 03:05", "servers": [{"id": "x"}], "quotas": "junk"}, NOW)
-        self.assertEqual(len(cards), 3)
+        self.assertEqual(len(cards), 6)
         self.assertIn("no data · ", "".join(cards))
+
+
+ARB2 = dict(ARB, credential={"name": "arbutus_dashboard", "expires_at": "2026-12-20T00:00:00.000000"},
+            volumes=[{"name": "gaig-db-data", "size_gb": 1000, "status": "in-use", "bootable": False, "created": "2026-11-20T10:00:00.000000", "servers": ["gaig-db"]},
+                     {"name": "spare", "size_gb": 60, "status": "available", "bootable": False, "created": "2026-06-01T10:00:00.000000", "servers": []},
+                     {"name": "gaig-db-root", "size_gb": 40, "status": "in-use", "bootable": True, "created": "2026-11-20T10:00:00.000000", "servers": ["gaig-db"]}],
+            servers=[dict(ARB["servers"][0], open=["all ports"]), dict(ARB["servers"][1], open=["icmp", "tcp 22", "tcp 443", "tcp 8000-8100"]),
+                     dict(ARB["servers"][2], open=[])],
+            history=[{"d": f"2026-12-{d:02d}", "q": {"vcpus": [20, 25], "ram_mb": [100, 200], "gigabytes": [9000 + 50 * (d - 1), 10000],
+                                                     "instances": [4, 5], "floating_ips": [2, 2]}} for d in range(1, 12)])
+
+
+class ArbutusExtraTests(unittest.TestCase):
+    def test_volume_table_flags_unattached(self):
+        html = p.arbutus_volume_table(ARB2, NOW)
+        self.assertEqual(html.count('<tr class="warn">'), 1)
+        self.assertIn('<tr class="warn"><td>spare</td><td>60 GB</td><td>not attached</td><td>available</td>', html)
+        self.assertIn("<td>gaig-db-root (boot)</td><td>40 GB</td><td>gaig-db</td>", html)
+        self.assertIn("1 volume attached to no VM, 60 GB of the quota", html)
+        self.assertIn("no volume list yet", p.arbutus_volume_table(ARB, NOW))            # a copy from before this change
+
+    def test_ports_table(self):
+        html = p.arbutus_ports_table(ARB2)
+        self.assertLess(html.index("gaig-web"), html.index("gaig-db"))                    # public VMs first
+        self.assertIn('<tr class="warn"><td>gaig-web</td><td>203.0.113.10</td><td>icmp, tcp 22, tcp 443, tcp 8000-8100</td>', html)
+        self.assertIn('<tr class=""><td>gaig-db</td><td>none</td><td>all ports (not reachable: no public address)</td>', html)
+        self.assertIn("<td>nothing</td>", html)
+        self.assertIn("no security-group rules", p.arbutus_ports_table(ARB))
+
+    def test_trend_chart_and_forecast(self):
+        html = p.arbutus_trend_chart(ARB2)
+        self.assertIn("<polyline", html)
+        self.assertIn("Volume space 95", html)                                            # last value at the line end
+        self.assertIn("Volume space grew 50 GB a day over 10 days: full in about 10 days at that rate.", html)
+        self.assertIn("visible from the second day", p.arbutus_trend_chart(dict(ARB2, history=ARB2["history"][:1])))
+        flat = dict(ARB2, history=[dict(h, q=dict(h["q"], gigabytes=[9000, 10000])) for h in ARB2["history"]])
+        self.assertIn("did not grow", p.arbutus_trend_chart(flat))
+
+    def test_credential_note(self):
+        self.assertEqual(p.credential_note(ARB2, NOW), ("credential expires in 9 d (2026-12-20)", "warn"))
+        far = dict(ARB2, credential={"expires_at": "2027-06-30T00:00:00.000000"})
+        self.assertEqual(p.credential_note(far, NOW), ("credential expires in 201 d (2027-06-30)", ""))
+        gone = dict(ARB2, credential={"expires_at": "2026-12-01T00:00:00Z"})
+        self.assertEqual(p.credential_note(gone, NOW), ("credential expired 2026-12-01: create a new one", "bad"))
+        self.assertEqual(p.credential_note(dict(ARB2, credential={"expires_at": None}), NOW)[0], "credential never expires")
+        self.assertEqual(p.credential_note(ARB, NOW), ("", ""))
+        self.assertEqual(p.credential_note(None), ("", ""))
+        self.assertIn("credential expires in 9 d (2026-12-20).", p.arbutus_cards(ARB2, NOW)[0])
+
+    def test_six_cards(self):
+        titles = "".join(p.arbutus_cards(ARB2, NOW))
+        for t in ("Arbutus volumes · 3 · as of", "Arbutus quota trend · % used per day", "Arbutus ports open to the internet · as of"):
+            self.assertIn(f"<h3>{t}", titles)
+        self.assertNotIn("no data · ", titles)
