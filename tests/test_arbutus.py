@@ -278,6 +278,77 @@ class SavedFileTests(unittest.TestCase):
         with open(saved) as f:
             self.assertEqual(f.read(), before)
 
+    def good_cred(self):
+        cred = os.path.join(self.a.name, "cred.json")
+        with open(cred, "w") as f:
+            json.dump(CRED, f)
+        os.chmod(cred, 0o600)
+        if os.stat(cred).st_mode & 0o077:
+            self.skipTest("this filesystem ignores chmod")
+        return cred
+
+    def test_publish_writes_a_world_readable_file_and_keeps_it_on_failure(self):
+        out = os.path.join(self.b.name, "data.json")
+        with self.assertRaises(RuntimeError):
+            arbutus.publish(out, os.path.join(self.a.name, "nope.json"))
+        self.assertFalse(os.path.exists(out))
+        arbutus.publish(out, self.good_cred(), FakeFetch())
+        with open(out) as f:
+            text = f.read()
+        self.assertEqual(len(json.loads(text)["servers"]), 3)
+        self.assertNotIn("s3cr3t", text)
+        with self.assertRaises(RuntimeError):
+            arbutus.publish(out, self.good_cred(), FakeFetch(fail={"v2.1/limits"}))
+        with open(out) as f:
+            self.assertEqual(f.read(), text)
+        self.assertEqual(os.listdir(self.b.name), ["data.json"])              # no temp file left behind
+
+    def test_load_prefers_a_newer_published_copy_and_saves_it(self):
+        now = dt.datetime(2026, 12, 11, 9, 0)
+        far = {"time": "2026-12-11 08:55", "quotas": {}, "servers": []}
+        calls = []
+        def fetch(url, token=None, data=None):
+            calls.append(url)
+            return {}, far
+        self.assertIsNone(arbutus.load(now, fetch))                             # no address configured: no request
+        self.assertEqual(calls, [])
+        with open(os.path.join(self.a.name, "arbutus-url"), "w") as f:
+            f.write("https://example.test/arbutus-abc/data.json\n")
+        self.put(self.b.name, {"time": "2026-12-10 03:05", "servers": [1]})
+        d = arbutus.load(now, fetch)
+        self.assertEqual((d["time"], d["stale"]), ("2026-12-11 08:55", False))
+        self.assertEqual(calls, ["https://example.test/arbutus-abc/data.json"])
+        with open(os.path.join(self.a.name, "arbutus.json")) as f:
+            self.assertEqual(json.load(f)["time"], "2026-12-11 08:55")          # saved for the next reader
+        far = {"time": "2026-12-09 00:00", "quotas": {}, "servers": []}        # an older published copy never wins
+        self.assertEqual(arbutus.load(now, fetch)["time"], "2026-12-11 08:55")
+
+    def test_ts_decides_newest_and_is_shown_in_local_time(self):
+        with open(os.path.join(self.a.name, "arbutus-url"), "w") as f:
+            f.write("https://example.test/x.json")
+        ts = 1797000000
+        local = dt.datetime.fromtimestamp(ts)
+        self.put(self.a.name, {"time": "2099-01-01 00:00", "ts": ts - 600, "servers": []})      # a wrong clock string does not win
+        far = {"time": "1999-01-01 00:00", "ts": ts, "quotas": {}, "servers": []}               # publisher on another timezone
+        d = arbutus.load(local + dt.timedelta(minutes=5), lambda url, token=None, data=None: ({}, far))
+        self.assertEqual(d["time"], local.strftime("%Y-%m-%d %H:%M"))
+        self.assertFalse(d["stale"])
+        self.assertIn("ts", arbutus.collect(arbutus.Client(CRED, FakeFetch())))
+
+    def test_load_falls_back_when_the_published_copy_is_unreachable_or_wrong(self):
+        now = dt.datetime(2026, 12, 11, 9, 0)
+        with open(os.path.join(self.a.name, "arbutus-url"), "w") as f:
+            f.write("https://example.test/x.json")
+        self.put(self.a.name, {"time": "2026-12-11 03:05", "servers": []})
+        def down(url, token=None, data=None):
+            raise RuntimeError("cannot reach")
+        self.assertEqual(arbutus.load(now, down)["time"], "2026-12-11 03:05")
+        for junk in ([1, 2], {"time": "2026-12-11 08:00"}, {"time": 5, "quotas": {}, "servers": []}, "<html>"):
+            self.assertEqual(arbutus.load(now, lambda url, token=None, data=None: ({}, junk))["time"], "2026-12-11 03:05")
+        with open(os.path.join(self.a.name, "arbutus-url"), "w") as f:
+            f.write("http://plain.example.test/x.json")                         # not https: ignored
+        self.assertIsNone(arbutus.remote_url())
+
 
 if __name__ == "__main__":
     unittest.main()

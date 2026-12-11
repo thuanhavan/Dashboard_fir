@@ -607,8 +607,8 @@ ARBUTUS_ROWS = [("vCPUs", "vcpus", lambda v: f"{v:,.0f}"),
                 ("Volume space", "gigabytes", lambda v: f"{v:,.0f} GB"),
                 ("Instances", "instances", lambda v: f"{v:,.0f}"),
                 ("Floating IPs", "floating_ips", lambda v: f"{v:,.0f}")]
-ARBUTUS_NOTE = (f'<p class="muted">Updated every 5 min while the dashboard of a member who holds the Arbutus credential '
-                f'(~/.firdash/arbutus-appcred.json) is running. By hand, with the credential: <code>{REFRESH_CMD}</code>.</p>')
+ARBUTUS_NOTE = ('<p class="muted">Collected every 5 min by a cron job on the gaig VM and fetched from there; if that copy cannot be '
+                f'reached the last saved one is shown. By hand, with the credential: <code>{REFRESH_CMD}</code>.</p>')
 
 
 def age_text(created, now=None):

@@ -135,6 +135,20 @@ time. An always-on writer would need the credential somewhere that runs unattend
 gaig VM publishing the JSON for the dashboards to fetch); not done here. The shared copy's path is now
 `/project/def-kanj241/A04_GAIG_pipelines/fir-dashboard` (the old C01_pipelines path is a symlink to it).
 
+## Amendment 2, 2026-12-11: always-on publisher on the gaig VM
+
+Fang does not want the update to depend on anyone's dashboard session. So: cron on the gaig VM (always on, inside
+the same Arbutus project, reaches Keystone) runs `bin/firdash-arbutus-publish` every 5 minutes as the no-login
+user `firdash`, which holds its own copy of the credential (mode 600) and writes
+`/var/www/fir-gaig/arbutus-<40 hex>/data.json`. nginx already serves that web root over HTTPS with no directory
+listing, so its configuration is unchanged. Dashboards read the address from `var/stats/arbutus-url` (outside
+git, group-only folder), fetch it in `arbutus.load()` on every Lab rebuild, save a newer copy to
+`var/stats/arbutus.json` and fall back to the saved copy when the fetch fails or the reply has the wrong shape.
+The data carries `ts` (UTC seconds): the VM clock is UTC and Fir's is not, so readers compare `ts` and show it
+in their own local time. Trade-offs accepted: a second copy of the credential, on the VM (root there can read
+it; root there administers VMs of this same project anyway); the VM list (names, flavors, addresses) is
+readable by anyone who learns the address, which is why it is an unguessable path kept out of git.
+
 ## Rollback
 
 Delete `var/stats/arbutus.json` (the card says "no data yet") or revert the commit; no other data format

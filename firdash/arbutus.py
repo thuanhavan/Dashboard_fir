@@ -2,9 +2,10 @@
 
 Collected through the OpenStack REST API (urllib only) with an application credential that lives only in
 ~/.firdash/arbutus-appcred.json, saved as var/stats/arbutus.json next to the nearline copies, and read from there
-by the Lab page. Two writers: the dashboard of a member who holds the credential, every 5 minutes on the page
-clock (auto_refresh; Fir compute nodes reach the API), and bin/firdash-refresh-stats by hand. Everyone else's
-dashboard only reads the file; only one member needs the credential.
+by the Lab page. The always-on writer is bin/firdash-arbutus-publish, run by cron every 5 minutes on the gaig VM;
+it publishes the JSON at a private https address that every dashboard fetches (load -> fetch_remote; the address
+is in var/stats/arbutus-url, outside git). A dashboard whose user holds the credential also collects directly on
+the page clock (auto_refresh), and bin/firdash-refresh-stats does so by hand.
 """
 import datetime as dt
 import json
@@ -20,8 +21,9 @@ from . import collectors as c
 CRED = os.path.join(os.path.expanduser("~"), ".firdash", "arbutus-appcred.json")
 AUTH_URL = "https://arbutus.cloud.computecanada.ca:5000/v3/auth/tokens"
 STATS_NAME = "arbutus.json"
+URL_NAME = "arbutus-url"
 STALE_DAYS = 2
-TIMEOUT = 30
+TIMEOUT = 20
 SERVICES = {"compute": "compute", "volume": "volumev3", "network": "network", "image": "image"}
 
 
@@ -155,7 +157,8 @@ def collect(client, now=None):
                     "private": private, "floating": floating, "created": s.get("created", ""),
                     "volumes": [{"name": v.get("name") or v["id"], "size_gb": v.get("size", 0) or 0} for v in vols]})
     out.sort(key=lambda s: (-s["vcpus"], -s["ram_mb"], s["name"]))
-    return {"time": now or time.strftime("%Y-%m-%d %H:%M"),
+    # "ts" (UTC seconds) is what readers compare and show in their own timezone: the publisher's clock is UTC, Fir's is not
+    return {"time": now or time.strftime("%Y-%m-%d %H:%M"), "ts": int(time.time()),
             "project": {"id": pid, "name": client.project.get("name", "")},
             "quotas": {"vcpus": _pair(nova, "totalCoresUsed", "maxTotalCores"),
                        "ram_mb": _pair(nova, "totalRAMUsed", "maxTotalRAMSize"),
@@ -196,11 +199,73 @@ def auto_refresh(path=CRED, fetch=_fetch):
         return False
 
 
-def load(now=None):
-    """The newest saved arbutus.json with "asof" (date) and "stale" (older than STALE_DAYS) added, or None."""
+def publish(out, path=CRED, fetch=_fetch):
+    """Collect and write the JSON to `out` atomically, world-readable (bin/firdash-arbutus-publish: cron on a
+    machine that is always on, writing into a web root). Raises when there is no credential or the API fails;
+    the previous file stays."""
+    cred = credential(path)
+    if cred is None:
+        raise RuntimeError(f"no credential at {path}")
+    data = collect(Client(cred, fetch))
+    tmp = f"{out}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, out)
+    return data
+
+
+def remote_url():
+    """The private https address of the published copy, from the first `arbutus-url` file in STATS_DIRS (kept out
+    of git: var/ is ignored, and the shared var/stats is readable by the group only). None when there is none."""
+    for d in c.STATS_DIRS:
+        try:
+            with open(os.path.join(d, URL_NAME)) as f:
+                url = f.read().strip()
+        except OSError:
+            continue
+        if url.startswith("https://"):
+            return url
+    return None
+
+
+def fetch_remote(fetch=_fetch):
+    """The published copy, or None (no address configured, unreachable, or not the expected shape). Never raises."""
+    url = remote_url()
+    if not url:
+        return None
+    try:
+        data = fetch(url)[1]
+    except Exception:  # noqa: BLE001 - the saved copy is the fallback
+        return None
+    ok = isinstance(data, dict) and isinstance(data.get("time"), str) and isinstance(data.get("quotas"), dict) \
+        and isinstance(data.get("servers"), list)
+    return data if ok else None
+
+
+def _when(data):
+    """Collection time as UTC seconds: "ts" when the copy has it, else its "time" string read as local time."""
+    if isinstance(data.get("ts"), (int, float)):
+        return float(data["ts"])
+    try:
+        return dt.datetime.strptime(data.get("time", ""), "%Y-%m-%d %H:%M").timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def load(now=None, fetch=_fetch):
+    """The newest arbutus.json with "asof" (date) and "stale" (older than STALE_DAYS) added, or None. The published
+    copy is asked first (when an address is configured) and, if newer than the saved one, saved for the next reader
+    and for the hours when the publisher is unreachable."""
     data = c.newest_stats(STATS_NAME)
+    far = fetch_remote(fetch)
+    if far and (not data or _when(far) > _when(data)):
+        c._save_stats(STATS_NAME, far)
+        data = far
     if not data or "time" not in data:
         return None
+    if isinstance(data.get("ts"), (int, float)):
+        data["time"] = dt.datetime.fromtimestamp(data["ts"]).strftime("%Y-%m-%d %H:%M")   # the reader's local time
     try:
         t = dt.datetime.strptime(data["time"], "%Y-%m-%d %H:%M")
     except ValueError:

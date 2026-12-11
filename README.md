@@ -64,10 +64,22 @@ the shared folder is not writable.
 The Lab page ends with an "Arbutus cloud" section. The project is read through the OpenStack REST API (Keystone,
 Nova, Cinder, Neutron, Glance; `urllib` only) and saved as `var/stats/arbutus.json` next to the nearline copies;
 the cards show "as of <date time>" (a file older than 2 days is marked stale; no file gives a "no data yet" card).
-The file is rewritten every 5 minutes, on the page clock, by the dashboard of any member who holds the credential
-(Fir compute nodes reach the API), and by `bin/firdash-refresh-stats` when run by hand. So the section is at most
-about 10 minutes old for everyone while a credential holder's dashboard session is running, and keeps its last
-state, with its time, when none is.
+It updates by itself, with nobody logged in anywhere: cron on the gaig VM runs `bin/firdash-arbutus-publish` every
+5 minutes and writes the JSON into the fir.gaig.ca web root under a folder with an unguessable name. Every
+dashboard fetches that address when it rebuilds the Lab page (5-minute clock), keeps the newest copy in
+`var/stats/arbutus.json`, and falls back to it when the VM cannot be reached. The address is in
+`var/stats/arbutus-url` of the shared copy (one line, https; outside git, readable by the group only). Do not
+put it in the repo, an issue or a chat: whoever has it can read the VM list. A dashboard whose own user holds
+the credential on Fir also collects directly on the same clock, and `bin/firdash-refresh-stats` does so by hand;
+neither is needed while the VM job runs.
+
+On the VM (`gaig-interface-basic`): the no-login system user `firdash` owns the credential
+(`/var/lib/firdash-arbutus/.firdash/arbutus-appcred.json`, mode 600) and the output folder
+(`/var/www/fir-gaig/arbutus-<token>/data.json`); the code is a copy of `bin/firdash-arbutus-publish` and
+`firdash/{__init__,arbutus,collectors}.py` under `/opt/firdash-arbutus` (copy them again after changing the
+collector); the schedule is `/etc/cron.d/firdash-arbutus`, errors go to `/var/lib/firdash-arbutus/publish.log`.
+Remove: `rm /etc/cron.d/firdash-arbutus`, `rm -r /var/www/fir-gaig/arbutus-* /opt/firdash-arbutus`,
+`userdel -r firdash`. When the credential expires, replace the file there (and on Fir, if kept).
 
 Only one member needs the credential; everyone else reads the saved file. It is an OpenStack **application
 credential** (named `arbutus_dashboard`) and lives only in `~/.firdash/arbutus-appcred.json` of that member's
