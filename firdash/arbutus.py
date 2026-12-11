@@ -240,7 +240,7 @@ def collect(client, now=None):
                        "volumes": _pair(cinder, "totalVolumesUsed", "maxTotalVolumes"),
                        "floating_ips": {"used": fipq.get("used", len(fips)), "limit": fipq.get("limit", -1)}},
             "floating_ips": [{"address": f.get("floating_ip_address", ""), "attached": bool(f.get("port_id"))} for f in fips],
-            "volumes": sorted(({"name": v.get("name") or f"unnamed {v['id'][:8]}", "size_gb": v.get("size", 0) or 0, "status": v.get("status", ""),
+            "volumes": sorted(({"name": v.get("name") or "", "id": v["id"], "image": (v.get("volume_image_metadata") or {}).get("image_name", ""), "size_gb": v.get("size", 0) or 0, "status": v.get("status", ""),
                                 "bootable": str(v.get("bootable")).lower() == "true", "created": v.get("created_at", ""),
                                 "servers": [names.get(a.get("server_id"), a.get("server_id") or "?") for a in v.get("attachments", [])]}
                                for v in volumes), key=lambda v: (-v["size_gb"], v["name"])),

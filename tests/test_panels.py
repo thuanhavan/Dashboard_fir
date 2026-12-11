@@ -345,17 +345,17 @@ class ArbutusPanelTests(unittest.TestCase):
     def test_cards(self):
         cards = p.arbutus_cards(ARB, NOW)
         self.assertEqual(len(cards), 7)
-        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 03:05</h3>", cards[0])
+        self.assertIn("<h3>Arbutus quotas</h3>", cards[0])
         self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM.", cards[0])
         self.assertNotIn("Stale", cards[0])
         self.assertIn("Nobody needs to run anything", cards[0])
-        self.assertIn("<h3>Arbutus vCPUs and RAM by VM · as of 2026-12-11 03:05</h3>", cards[1])
-        self.assertIn("<h3>Arbutus VMs · 3 · as of 2026-12-11 03:05</h3>", cards[2])
+        self.assertIn("<h3>Arbutus vCPUs and RAM by VM</h3>", cards[1])
+        self.assertIn("<h3>Arbutus VMs · 3</h3>", cards[2])
         self.assertIn("Owners are not visible", cards[2])
 
     def test_cards_stale_and_missing(self):
         cards = p.arbutus_cards(dict(ARB, stale=True), NOW)
-        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 03:05 ⚠ stale</h3>", cards[0])
+        self.assertIn("<h3>Arbutus quotas · ⚠ stale</h3>", cards[0])
         self.assertIn("⚠ Stale: the saved file is more than 2 days old.", cards[0])
         cards = p.arbutus_cards(None)
         self.assertEqual(len(cards), 1)
@@ -382,7 +382,14 @@ class ArbutusExtraTests(unittest.TestCase):
         html = p.arbutus_volume_table(ARB2, NOW)
         self.assertEqual(html.count('<tr class="warn">'), 1)
         self.assertIn('<tr class="warn"><td>spare</td><td>60 GB</td><td>not attached</td><td>available</td>', html)
-        self.assertIn("<td>gaig-db-root (boot)</td><td>40 GB</td><td>gaig-db</td>", html)
+        self.assertIn("<td>gaig-db-root (system disk)</td><td>40 GB</td><td>gaig-db</td>", html)
+        auto = dict(ARB2, volumes=[{"name": "", "id": "c9009ba4-xyz", "image": "Ubuntu-24.04", "size_gb": 20, "status": "available", "bootable": True, "created": "", "servers": []},
+                                   {"name": "", "id": "c9887f14-xyz", "image": "Ubuntu-24.04", "size_gb": 20, "status": "in-use", "bootable": True, "created": "", "servers": ["vm"]},
+                                   {"name": "", "id": "abcdef12-xyz", "image": "", "size_gb": 5, "status": "in-use", "bootable": False, "created": "", "servers": ["vm"]}])
+        html2 = p.arbutus_volume_table(auto, NOW)
+        self.assertIn("<td>system disk · Ubuntu-24.04 · its VM is gone</td><td>20 GB</td><td>not attached</td>", html2)
+        self.assertIn("<td>system disk · Ubuntu-24.04</td><td>20 GB</td><td>vm</td>", html2)
+        self.assertIn("<td>no name · abcdef12</td>", html2)
         self.assertIn("1 volume attached to no VM, 60 GB of the quota", html)
         self.assertIn("no volume list yet", p.arbutus_volume_table(ARB, NOW))            # a copy from before this change
 
@@ -390,7 +397,8 @@ class ArbutusExtraTests(unittest.TestCase):
         html = p.arbutus_ports_table(ARB2)
         self.assertLess(html.index("gaig-web"), html.index("gaig-db"))                    # public VMs first
         self.assertIn('<tr class="warn"><td>gaig-web</td><td>203.0.113.10</td><td>icmp, tcp 22, tcp 443, tcp 8000-8100</td>', html)
-        self.assertIn('<tr class=""><td>gaig-db</td><td>none</td><td>all ports (not reachable: no public address)</td>', html)
+        self.assertIn('<tr class=""><td>gaig-db</td><td>none</td><td>all ports</td>', html)
+        self.assertNotIn("not reachable", html)
         self.assertIn("<td>nothing</td>", html)
         self.assertIn("no security-group rules", p.arbutus_ports_table(ARB))
 
@@ -399,7 +407,7 @@ class ArbutusExtraTests(unittest.TestCase):
         self.assertIn("<polyline", html)
         self.assertIn("Volume space 95", html)                                            # last value at the line end
         self.assertIn("Volume space grew 50 GB a day over 10 days: full in about 10 days at that rate.", html)
-        self.assertIn("visible from the second day", p.arbutus_trend_chart(dict(ARB2, history=ARB2["history"][:1])))
+        self.assertIn("needs two days for a line. Recording started 2026-12-01.", p.arbutus_trend_chart(dict(ARB2, history=ARB2["history"][:1])))
         flat = dict(ARB2, history=[dict(h, q=dict(h["q"], gigabytes=[9000, 10000])) for h in ARB2["history"]])
         self.assertIn("did not grow", p.arbutus_trend_chart(flat))
 
@@ -416,7 +424,7 @@ class ArbutusExtraTests(unittest.TestCase):
 
     def test_six_cards(self):
         titles = "".join(p.arbutus_cards(ARB2, NOW))
-        for t in ("Arbutus volumes · 3 · as of", "Arbutus quota trend · % used per day", "Arbutus ports open to the internet · as of"):
+        for t in ("Arbutus volumes · 3", "Arbutus quota trend · % used per day", "Arbutus ports open to the internet"):
             self.assertIn(f"<h3>{t}", titles)
         self.assertNotIn("no data · ", titles)
 
@@ -433,7 +441,9 @@ class ArbutusUsageTests(unittest.TestCase):
         self.assertIn('<tspan class="strong">25%</tspan>  3.0 / 12.0 GiB</text>', html)
         self.assertIn('<tspan class="strong">97%</tspan>  2,900 / 3,000 GiB</text>', html)
         self.assertIn(f'fill="{p.CRIT}"', html)                                         # the 97 % disk
-        self.assertIn("gaig-web · GPU 0", html)
+        self.assertIn('text-anchor="end">GPU 0</text>', html)
+        self.assertEqual(html.count("gaig-web</div>"), 1)                                # the VM name once, as a heading
+        self.assertIn('text-anchor="end">Disk /mnt/data</text>', html)
         self.assertIn("No reporter on: gaig-db, gaig-old.", html)                       # gaig-db's sample is 2 h old
         self.assertIn("No VM reports its own usage yet", p.arbutus_usage_chart(ARB, NOW))
         first = dict(ARB, usage={"s-web": dict(self.U["s-web"], cpu_pct=None)})

@@ -716,7 +716,15 @@ def arbutus_volume_table(data, now=None):
     rows = []
     for v in vols:
         loose = not v.get("servers")
-        cells = [esc(v["name"]) + (" (boot)" if v.get("bootable") else ""), f"{v.get('size_gb', 0):,} GB",
+        # A volume nobody named is one OpenStack made by itself: the system disk created when a VM is launched
+        # with "create new volume". Attached, it is that VM's system disk; unattached, its VM is gone.
+        if v.get("name"):
+            label = esc(v["name"]) + (" (system disk)" if v.get("bootable") else "")
+        elif v.get("bootable"):
+            label = "system disk" + (f" · {esc(v['image'])}" if v.get("image") else "") + (" · its VM is gone" if loose else "")
+        else:
+            label = f"no name · {esc(v.get('id', '')[:8])}"
+        cells = [label, f"{v.get('size_gb', 0):,} GB",
                  esc(", ".join(v.get("servers", []))) or "not attached", esc(v.get("status", "")), esc(age_text(v.get("created", ""), now))]
         rows.append(f'<tr class="{"warn" if loose else ""}">' + "".join(f"<td>{x}</td>" for x in cells) + "</tr>")
     loose = [v for v in vols if not v.get("servers")]
@@ -738,9 +746,10 @@ def arbutus_ports_table(data):
         public, ports = bool(s.get("floating")), s.get("open", [])
         odd = public and any(p not in usual for p in ports)
         rows.append(f'<tr class="{"warn" if odd else ""}"><td>{esc(s["name"])}</td><td>{esc(", ".join(s.get("floating", []))) or "none"}</td>'
-                    f'<td>{esc(", ".join(ports)) or "nothing"}{"" if public or not ports else " (not reachable: no public address)"}</td></tr>')
+                    f'<td>{esc(", ".join(ports)) or "nothing"}</td></tr>')
     return (f"<table><tr>{head}</tr>{''.join(rows)}</table>"
-            '<p class="muted">Rules that admit 0.0.0.0/0 or ::/0. Amber: a public VM with more than ssh (22), web (80, 443) and ping open. '
+            '<p class="muted">Rules that admit 0.0.0.0/0 or ::/0. A VM with no public address cannot be reached from outside whatever its rules say. '
+            'Amber: a public VM with more than ssh (22), web (80, 443) and ping open. '
             'Rules limited to an address range or to another security group are not listed.</p>')
 
 
@@ -749,7 +758,8 @@ def arbutus_trend_chart(data):
     volume space once there is a week of points."""
     hist = data.get("history") or []
     if len(hist) < 2:
-        return '<p class="muted">The trend starts with the first collection: one point per day, visible from the second day.</p>'
+        first = f" Recording started {esc(hist[0]['d'])}." if hist else ""
+        return f'<p class="muted">Nothing to draw yet: the chart keeps one point per day and needs two days for a line.{first}</p>'
     hist = hist[-90:]
     names = [("vCPUs", "vcpus"), ("RAM", "ram_mb"), ("Volume space", "gigabytes"), ("Instances", "instances"), ("Floating IPs", "floating_ips")]
 
@@ -772,38 +782,37 @@ def arbutus_trend_chart(data):
 
 
 def arbutus_usage_chart(data, now=None):
-    """What is in use inside each VM that reports it: CPU (average since the previous sample), memory, each disk,
-    each GPU, as % of what the VM has. VMs without a reporter are named under the chart."""
+    """What is in use inside each VM that reports it, one small chart per VM under its name: CPU (average since the
+    previous sample), memory, each disk, each GPU, as % of what the VM has. VMs without a reporter are named below."""
     usage = data.get("usage") or {}
     now = now or dt.datetime.now(dt.timezone.utc)
-    rows, missing = [], []
+    html, missing = "", []
     for s in data.get("servers", []):
         u = usage.get(s["id"])
         if not u or now.timestamp() - (u.get("ts") or 0) > 3600:
             missing.append(s["name"])
             continue
-        name = s["name"]
+        rows = []
 
         def row(label, p, text, tip):
-            rows.append((label, [(p, status_fill(p), f"{name} {tip}", False, None)], f'<tspan class="strong">{p:.0f}%</tspan>  {text}'))
+            rows.append((label, [(p, status_fill(p), f"{s['name']} {tip}", False, None)], f'<tspan class="strong">{p:.0f}%</tspan>  {text}'))
         if u.get("cpu_pct") is not None:
-            row(f"{name} · CPU", u["cpu_pct"], f"of {u.get('cores', 0)} cores · load {u.get('load1', 0):.1f}", f"CPU: {u['cpu_pct']:.1f}% average since the previous sample")
+            row("CPU", u["cpu_pct"], f"of {u.get('cores', 0)} cores · load {u.get('load1', 0):.1f}", f"CPU: {u['cpu_pct']:.1f}% average since the previous sample")
         else:
-            rows.append((f"{name} · CPU", [], f"load {u.get('load1', 0):.1f} · first sample"))
+            rows.append(("CPU", [], f"load {u.get('load1', 0):.1f} · first sample"))
         if u.get("mem_total_mb"):
             p = 100 * u["mem_used_mb"] / u["mem_total_mb"]
-            row(f"{name} · memory", p, f"{u['mem_used_mb'] / 1024:.1f} / {u['mem_total_mb'] / 1024:.1f} GiB", f"memory: {u['mem_used_mb']:,} of {u['mem_total_mb']:,} MiB")
+            row("Memory", p, f"{u['mem_used_mb'] / 1024:.1f} / {u['mem_total_mb'] / 1024:.1f} GiB", f"memory: {u['mem_used_mb']:,} of {u['mem_total_mb']:,} MiB")
         for d in u.get("disks", []):
             if d.get("total_gb"):
                 p = 100 * d["used_gb"] / d["total_gb"]
-                row(f"{name} · {d['mount']}"[:34], p, f"{d['used_gb']:,.0f} / {d['total_gb']:,.0f} GiB", f"{d['mount']}: {d['used_gb']:,.1f} of {d['total_gb']:,.1f} GiB")
+                row(f"Disk {d['mount']}"[:22], p, f"{d['used_gb']:,.0f} / {d['total_gb']:,.0f} GiB", f"{d['mount']}: {d['used_gb']:,.1f} of {d['total_gb']:,.1f} GiB")
         for i, g in enumerate(u.get("gpus", [])):
-            row(f"{name} · GPU {i}", g.get("util", 0), f"mem {g.get('mem_used_mb', 0) / 1024:.1f} / {g.get('mem_total_mb', 0) / 1024:.1f} GiB", f"GPU {i}: {g.get('util', 0):.0f}% busy")
-    note = (f'<p class="muted">Measured inside the VM every 5 min; CPU is the average since the previous sample. '
+            row(f"GPU {i}", g.get("util", 0), f"mem {g.get('mem_used_mb', 0) / 1024:.1f} / {g.get('mem_total_mb', 0) / 1024:.1f} GiB", f"GPU {i}: {g.get('util', 0):.0f}% busy")
+        html += f'<div class="flab">{esc(s["name"])}</div>' + bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", ref=95, row_h=28, bar_h=16)
+    note = ('<p class="muted">Measured inside the VM every 5 min; CPU is the average since the previous sample. '
             + (f'No reporter on: {esc(", ".join(missing))}.' if missing else "Every VM reports.") + "</p>")
-    if not rows:
-        return '<p class="muted">No VM reports its own usage yet.</p>' + note
-    return bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", ref=95, label_w=230, value_w=180, row_h=28, bar_h=16, width=700) + note
+    return (html or '<p class="muted">No VM reports its own usage yet.</p>') + note
 
 
 def credential_note(data, now=None):
@@ -840,7 +849,7 @@ def arbutus_cards(data, now=None):
     if data.get("stale"):
         notes += f'<p class="muted">⚠ Stale: the saved file is more than {STALE_DAYS} days old.</p>'
     notes += ARBUTUS_NOTE
-    tag = f" · as of {asof}" + (" ⚠ stale" if data.get("stale") else "")
+    tag = " · ⚠ stale" if data.get("stale") else ""   # the time is under the quota chart; everything here is 5 min old at most
     return [safe("Arbutus quotas", lambda: card(f"Arbutus quotas{tag}", arbutus_quota_chart(data) + notes)),
             safe("Arbutus vCPUs and RAM by VM", lambda: card(f"Arbutus vCPUs and RAM by VM{tag}", arbutus_alloc_chart(data))),
             safe("Arbutus VMs", lambda: card(f"Arbutus VMs · {n}{tag}", arbutus_vm_table(data, now)

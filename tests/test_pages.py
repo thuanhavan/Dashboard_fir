@@ -113,7 +113,7 @@ class LabPageTests(unittest.TestCase):
         kpis, grid, alerts, colors = self.run_lab()
         self.assertEqual(kpis.count('class="kpi"'), 6)                                      # no new tile
         self.assertLess(grid.index("Jobs finished per day"), grid.index('<h2 class="sec">Arbutus cloud</h2>'))   # last section
-        for title in ("Arbutus quotas · as of 2026-12-11 03:05", "Arbutus vCPUs and RAM by VM · as of 2026-12-11 03:05", "Arbutus VMs · 1 · as of 2026-12-11 03:05"):
+        for title in ("Arbutus quotas", "Arbutus vCPUs and RAM by VM", "Arbutus VMs · 1"):
             self.assertIn(f"<h3>{title}</h3>", grid, title)
         self.assertIn("gaig-web", grid)
         for title in ("Arbutus volumes", "Arbutus quota trend", "Arbutus ports open to the internet"):
@@ -125,7 +125,7 @@ class LabPageTests(unittest.TestCase):
         self.assertIn("No data yet", grid)
         self.assertNotIn("Arbutus VMs", grid)
         kpis, grid, alerts, colors = self.run_lab(arbutus=lambda: dict(ARB, stale=True))
-        self.assertIn("Arbutus quotas · as of 2026-12-11 03:05 ⚠ stale", grid)
+        self.assertIn("Arbutus quotas · ⚠ stale", grid)
         kpis, grid, alerts, colors = self.run_lab(arbutus=boom(OSError("disk gone")))
         self.assertIn("no data · OSError: disk gone", grid)
         self.assertIn("Space quota", grid)
