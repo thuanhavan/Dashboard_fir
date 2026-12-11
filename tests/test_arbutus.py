@@ -1,0 +1,262 @@
+import datetime as dt
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from firdash import arbutus, collectors as c
+
+FIX = os.path.join(os.path.dirname(__file__), "fixtures", "arbutus")
+TOKENS = "https://cloud.example.test:5000/v3/auth/tokens"
+CRED = {"id": "cred-id", "secret": "s3cr3t-value", "auth_url": "https://cloud.example.test:5000"}
+
+
+def fixture(name):
+    with open(os.path.join(FIX, name)) as f:
+        return json.load(f)
+
+
+class FakeFetch:
+    """Serves the fixture replies by URL path and records every call (url, token, data)."""
+    def __init__(self, fail=()):
+        self.calls, self.fail = [], set(fail)
+
+    def __call__(self, url, token=None, data=None):
+        self.calls.append((url, token, data))
+        path = url.split("//", 1)[1].split("/", 1)[1]
+        if path in self.fail:
+            raise RuntimeError(f"HTTP 404 from {url}")
+        if path == "v3/auth/tokens":
+            return {"X-Subject-Token": "tok-1"}, fixture("token.json")
+        if token != "tok-1":
+            raise RuntimeError(f"HTTP 401 from {url}")
+        if path == "v2.1/limits":
+            return {}, fixture("nova_limits.json")
+        if path == "v2.1/servers/detail":
+            return {}, fixture("nova_servers.json")
+        if path.startswith("v2.1/flavors/"):
+            return {}, fixture(f"nova_flavor_{path.rsplit('/', 1)[1]}.json")
+        if path == "v3/p0000000000000000000000000000001/limits":
+            return {}, fixture("cinder_limits.json")
+        if path == "v3/p0000000000000000000000000000001/volumes/detail":
+            return {}, fixture("cinder_volumes.json")
+        if path == "v2.0/quotas/p0000000000000000000000000000001/details.json":
+            return {}, fixture("neutron_quota.json")
+        if path == "v2.0/floatingips":
+            return {}, fixture("neutron_floatingips.json")
+        if path == "v2/images/img-ubuntu":
+            return {}, fixture("glance_image_img-ubuntu.json")
+        raise RuntimeError(f"HTTP 404 from {url}")
+
+
+class UrlTests(unittest.TestCase):
+    def test_tokens_url_forms(self):
+        self.assertEqual(arbutus.tokens_url(None), arbutus.AUTH_URL)
+        self.assertEqual(arbutus.tokens_url("https://identity.arbutus.alliancecan.ca/"), "https://identity.arbutus.alliancecan.ca/v3/auth/tokens")
+        self.assertEqual(arbutus.tokens_url("https://h:5000/v3"), "https://h:5000/v3/auth/tokens")
+        self.assertEqual(arbutus.tokens_url("https://h:5000/v3/auth/tokens"), "https://h:5000/v3/auth/tokens")
+
+
+class CredentialTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = os.path.join(self.dir.name, "arbutus-appcred.json")
+
+    def write(self, obj, mode=0o600):
+        with open(self.path, "w") as f:
+            json.dump(obj, f)
+        os.chmod(self.path, mode)
+
+    def test_missing_file_is_none(self):
+        self.assertIsNone(arbutus.credential(self.path))
+
+    def test_ok(self):
+        self.write({"id": "a", "secret": "b"})
+        self.assertEqual(arbutus.credential(self.path), {"id": "a", "secret": "b"})
+
+    def test_readable_by_others_is_refused(self):
+        self.write({"id": "a", "secret": "topsecret"}, 0o644)
+        if (os.stat(self.path).st_mode & 0o077) == 0:
+            self.skipTest("this filesystem ignores chmod")
+        with self.assertRaises(RuntimeError) as cm:
+            arbutus.credential(self.path)
+        self.assertIn("chmod 600", str(cm.exception))
+        self.assertNotIn("topsecret", str(cm.exception))
+
+    def test_missing_keys_refused(self):
+        self.write({"id": "a"})
+        with self.assertRaises(RuntimeError):
+            arbutus.credential(self.path)
+
+
+class CollectTests(unittest.TestCase):
+    def collect(self, **kw):
+        fetch = FakeFetch(**kw)
+        data = arbutus.collect(arbutus.Client(CRED, fetch), now="2026-12-11 03:05")
+        return data, fetch
+
+    def test_auth_request_and_catalog(self):
+        data, fetch = self.collect()
+        url, token, body = fetch.calls[0]
+        self.assertEqual(url, TOKENS)
+        self.assertIsNone(token)
+        self.assertEqual(body["auth"]["identity"]["methods"], ["application_credential"])
+        self.assertEqual(body["auth"]["identity"]["application_credential"], {"id": "cred-id", "secret": "s3cr3t-value"})
+        self.assertTrue(all(t == "tok-1" for _, t, _ in fetch.calls[1:]))             # every later call carries the token
+        self.assertTrue(all(d is None for _, _, d in fetch.calls[1:]))                 # and is a GET
+        self.assertEqual(data["project"], {"id": "p0000000000000000000000000000001", "name": "def-example"})
+        self.assertEqual(data["time"], "2026-12-11 03:05")
+
+    def test_quotas(self):
+        data, _ = self.collect()
+        self.assertEqual(data["quotas"], {"vcpus": {"used": 40, "limit": 64}, "ram_mb": {"used": 102400, "limit": 245760},
+                                          "instances": {"used": 3, "limit": 20}, "gigabytes": {"used": 1140, "limit": 10000},
+                                          "volumes": {"used": 4, "limit": 50}, "floating_ips": {"used": 2, "limit": 2}})
+        self.assertEqual(data["floating_ips"], [{"address": "203.0.113.10", "attached": True}, {"address": "203.0.113.11", "attached": False}])
+
+    def test_servers(self):
+        data, fetch = self.collect()
+        by = {s["name"]: s for s in data["servers"]}
+        self.assertEqual([s["name"] for s in data["servers"]], ["gaig-db", "gaig-old", "gaig-web"])   # biggest first, then name
+        web = by["gaig-web"]
+        self.assertEqual((web["status"], web["flavor"], web["vcpus"], web["ram_mb"]), ("ACTIVE", "p8-12gb", 8, 12288))
+        self.assertEqual((web["root_gb"], web["disk_gb"]), (20, 100))                    # image-booted: flavor root + volumes
+        self.assertEqual(web["image"], "Ubuntu-24.04-Noble-x64-2025-03")
+        self.assertEqual((web["private"], web["floating"]), (["192.168.1.5"], ["203.0.113.10"]))
+        self.assertEqual(web["volumes"], [{"name": "gaig-web-data", "size_gb": 100}])
+        db = by["gaig-db"]
+        self.assertEqual((db["status"], db["vcpus"], db["ram_mb"], db["root_gb"], db["disk_gb"]), ("SHUTOFF", 16, 92160, 0, 1040))
+        self.assertEqual(db["image"], "Rocky-9-x64-2025-01")                                # boot from volume: from the volume's metadata
+        self.assertEqual(db["floating"], [])
+        old = by["gaig-old"]
+        self.assertEqual((old["status"], old["image"], old["disk_gb"], old["private"]), ("ERROR", "(deleted image)", 0, []))
+        flavor_calls = [u for u, _, _ in fetch.calls if "/flavors/" in u]
+        self.assertEqual(len(flavor_calls), 2)                                             # fl-p8 fetched once for two servers
+        self.assertEqual(sum("/v2/images/" in u for u, _, _ in fetch.calls), 2)            # img-ubuntu and img-gone (404)
+
+    def test_unlimited_quota_kept_as_minus_one(self):
+        fetch = FakeFetch()
+        orig = fetch.__call__
+        def patched(url, token=None, data=None):
+            h, b = orig(url, token, data)
+            if url.endswith("v2.1/limits"):
+                b = json.loads(json.dumps(b)); b["limits"]["absolute"]["maxTotalCores"] = -1
+            return h, b
+        data = arbutus.collect(arbutus.Client(CRED, patched))
+        self.assertEqual(data["quotas"]["vcpus"], {"used": 40, "limit": -1})
+
+    def test_auth_failure_never_shows_the_secret(self):
+        def bad(url, token=None, data=None):
+            raise RuntimeError(f"HTTP 401 from {url}")
+        with self.assertRaises(RuntimeError) as cm:
+            arbutus.Client(CRED, bad)
+        self.assertNotIn("s3cr3t", str(cm.exception))
+        self.assertIn("401", str(cm.exception))
+
+    def test_token_header_missing(self):
+        with self.assertRaises(RuntimeError):
+            arbutus.Client(CRED, lambda url, token=None, data=None: ({}, fixture("token.json")))
+
+    def test_missing_endpoint(self):
+        def no_net(url, token=None, data=None):
+            t = fixture("token.json")
+            t["token"]["catalog"] = [e for e in t["token"]["catalog"] if e["type"] != "network"]
+            return {"X-Subject-Token": "tok-1"}, t
+        cl = arbutus.Client(CRED, no_net)
+        with self.assertRaises(RuntimeError) as cm:
+            cl.get("network", "/v2.0/floatingips")
+        self.assertIn("network", str(cm.exception))
+
+
+class FetchTests(unittest.TestCase):
+    def test_http_error_hides_the_body(self):
+        import urllib.error
+        err = urllib.error.HTTPError("https://h/v3/auth/tokens?x=1", 401, "Unauthorized", {}, None)
+        with mock.patch("urllib.request.urlopen", side_effect=err):
+            with self.assertRaises(RuntimeError) as cm:
+                arbutus._fetch("https://h/v3/auth/tokens?x=1", data={"secret": "zzz"})
+        self.assertEqual(str(cm.exception), "HTTP 401 from https://h/v3/auth/tokens")
+
+    def test_request_shape(self):
+        seen = {}
+        class R:
+            headers = {"X-Subject-Token": "t"}
+            def read(self): return b'{"a": 1}'
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        def urlopen(req, timeout=None):
+            seen["req"] = req; seen["timeout"] = timeout
+            return R()
+        with mock.patch("urllib.request.urlopen", urlopen):
+            h, b = arbutus._fetch("https://h/x", token="tok", data={"k": "v"})
+        self.assertEqual(b, {"a": 1})
+        self.assertEqual(seen["req"].get_header("X-auth-token"), "tok")
+        self.assertEqual(json.loads(seen["req"].data), {"k": "v"})
+        self.assertEqual(seen["timeout"], arbutus.TIMEOUT)
+
+
+class SavedFileTests(unittest.TestCase):
+    def setUp(self):
+        self.a = tempfile.TemporaryDirectory(); self.b = tempfile.TemporaryDirectory()
+        self.addCleanup(self.a.cleanup); self.addCleanup(self.b.cleanup)
+        p = mock.patch.object(c, "STATS_DIRS", [self.a.name, self.b.name]); p.start(); self.addCleanup(p.stop)
+
+    def put(self, d, payload):
+        with open(os.path.join(d, "arbutus.json"), "w") as f:
+            json.dump(payload, f)
+
+    def test_load_none_fresh_stale_and_newest(self):
+        self.assertIsNone(arbutus.load())
+        now = dt.datetime(2026, 12, 11, 9, 0)
+        self.put(self.a.name, {"time": "2026-12-11 03:05", "servers": []})
+        d = arbutus.load(now)
+        self.assertEqual((d["asof"], d["stale"]), ("2026-12-11", False))
+        self.put(self.b.name, {"time": "2026-12-05 03:05", "servers": [1]})
+        self.assertEqual(arbutus.load(now)["asof"], "2026-12-11")               # newest copy wins, wherever it is
+        self.put(self.a.name, {"time": "2026-12-08 03:05", "servers": []})
+        self.assertTrue(arbutus.load(now)["stale"])
+        self.put(self.a.name, {"time": "2026-12-09 09:01", "servers": []})      # 1 min inside the 2-day window
+        self.assertFalse(arbutus.load(now)["stale"])
+        with open(os.path.join(self.a.name, "arbutus.json"), "w") as f:
+            f.write("{not json")
+        self.assertEqual(arbutus.load(now)["asof"], "2026-12-05")               # a broken copy is skipped, not fatal
+
+    def test_refresh_without_credential_writes_nothing(self):
+        msg = arbutus.refresh(os.path.join(self.a.name, "nope.json"))
+        self.assertIn("skipped", msg)
+        self.assertIn("previous arbutus.json kept", msg)
+        self.assertEqual(os.listdir(self.a.name), [])
+
+    def test_refresh_saves_to_the_first_writable_dir(self):
+        cred = os.path.join(self.a.name, "cred.json")
+        with open(cred, "w") as f:
+            json.dump(CRED, f)
+        os.chmod(cred, 0o600)
+        if os.stat(cred).st_mode & 0o077:
+            self.skipTest("this filesystem ignores chmod")
+        msg = arbutus.refresh(cred, FakeFetch())
+        self.assertIn("3 VMs", msg)
+        self.assertIn("40/64 vCPUs", msg)
+        with open(os.path.join(self.a.name, "arbutus.json")) as f:
+            saved = json.load(f)
+        self.assertEqual(len(saved["servers"]), 3)
+        self.assertNotIn("s3cr3t", json.dumps(saved))
+
+    def test_refresh_api_failure_raises_and_keeps_the_old_file(self):
+        cred = os.path.join(self.a.name, "cred.json")
+        with open(cred, "w") as f:
+            json.dump(CRED, f)
+        os.chmod(cred, 0o600)
+        if os.stat(cred).st_mode & 0o077:
+            self.skipTest("this filesystem ignores chmod")
+        self.put(self.a.name, {"time": "2026-12-01 03:05", "servers": []})
+        with self.assertRaises(RuntimeError):
+            arbutus.refresh(cred, FakeFetch(fail={"v2.1/servers/detail"}))
+        with open(os.path.join(self.a.name, "arbutus.json")) as f:
+            self.assertEqual(json.load(f)["time"], "2026-12-01 03:05")
+
+
+if __name__ == "__main__":
+    unittest.main()

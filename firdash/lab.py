@@ -1,9 +1,10 @@
 """Lab page: the whole picture of every group the user belongs to. Storage pressure and compute use, equally."""
+from . import arbutus
 from . import collectors as c
 from . import cache
 from .cache import CACHE_TTL, STORAGE_TTL, cached
 from .charts import GOOD, OTHER, SERIES, count, esc, legend, pair, size
-from .panels import (LIVE_DOT, efficiency_card, more, nearline_note, scan_notes, storage_by_user_chart, usage_month_dual, pending_tape_table, queue_now_chart, section, stats_lag_note,
+from .panels import (LIVE_DOT, arbutus_cards, efficiency_card, more, nearline_note, scan_notes, storage_by_user_chart, usage_month_dual, pending_tape_table, queue_now_chart, section, stats_lag_note,
                      without_sessions, EMPTY_ST, card, extend_colors, fairshare_chart, fold, gather, hours_text, jobs_per_day, kpi, level,
                      member_chart, month_label, nodes_chart, ok, pct, quota_chart, queue_wait_chart,
                      in_window, safe, usage_chart, usage_month_chart, user_colors, val)
@@ -41,7 +42,8 @@ def build_lab(days):
     accounts = [r[0] for r in (ok(d, "fs") or [])]
     accts = tuple(sorted(accounts))
     tasks = {"st": lambda: cache.storage(),   # looked up at call time so tests can patch cache.storage
-             "nd": lambda: cached("nodes", CACHE_TTL, c.nodes)}
+             "nd": lambda: cached("nodes", CACHE_TTL, c.nodes),
+             "arb": lambda: cached("arbutus", CACHE_TTL, arbutus.load)}   # the saved file only; the API is never called here
     if accts:
         # Only usage and waits use the storage TTL (10 min): slow-changing, one slurmdbd query each.
         tasks.update({"now": lambda: cached(("now", accts), CACHE_TTL, c.queue_now, accounts),
@@ -117,5 +119,7 @@ def build_lab(days):
         safe("Resource efficiency by member", lambda: efficiency_card(val(d, "eff"), days, "user", f"Resource efficiency by member · last {days} d")[0]),
         safe("Jobs finished per day", lambda: card(f"Jobs finished per day · all members · last {days} d",
              jobs_per_day(without_sessions(val(d, "hist")), days))),
+        section("Arbutus cloud"),
+        safe("Arbutus cloud", lambda: "".join(arbutus_cards(val(d, "arb")))),
     ])
     return "".join(k), grid, alerts, colors

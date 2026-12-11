@@ -15,6 +15,8 @@ Shows:
 - Pending jobs with Slurm's expected start time and the reason in plain words
 - Job efficiency: peak memory vs requested and CPU efficiency per job name, idle core-hours
 - CPU core-hours and GPU-hours per member per calendar month (sreport), queue wait per week (median and 90th percentile)
+- The lab's **Arbutus** cloud project (Alliance OpenStack): quota bars (vCPUs, RAM, volume space, instances, floating IPs),
+  a VM table (status, flavor, vCPU, RAM, disk, floating IP, age) and vCPUs / RAM stacked by VM, from a nightly copy
 
 Data comes from `diskusage_report`, `lfs quota` (per-group project ID; `df` misreports /nearline file counts), the nightly robinhood stats behind `diskusage_rbh` (`/project/.stats`, `/nearline/.stats`), `sinfo`, `squeue`, `sshare`, `sacct` and `sreport`. Every live source (lfs quota, squeue, sshare, sacct, sreport) is refreshed on one clock, every 5 min, the pages are rebuilt on that clock, and an open page reloads itself on it too, so nothing live is more than 5 min old. Nightly sources (robinhood stats, the nearline scan, the my-files scan) show their own date. The Me page's "My files in /project" card also measures the member's own top-level folder (`/project/<group>/<user>/`) against the lab rule of 1 TiB per member, from the same on-demand scan. The Lab page's Jobs section names members only for what runs now, completed jobs and efficiency; failed jobs are listed only on each member's own Me page (a cancel is not a problem, and JupyterHub sessions are left out).
 
@@ -57,6 +59,32 @@ nodes cannot see /nearline, so a Slurm job cannot do this, but a daily cron entr
 Alliance writes the nightly files at about 01:00). A home-folder copy in `~/.firdash/stats/` is the fallback when
 the shared folder is not writable.
 
+### Arbutus (cloud) data
+
+The Lab page ends with an "Arbutus cloud" section. Its data is not live: `bin/firdash-refresh-stats` reads the
+project through the OpenStack REST API (Keystone, Nova, Cinder, Neutron, Glance; `urllib` only) and saves
+`var/stats/arbutus.json` next to the nearline copies, and the cards show "as of <date>" (a file older than 2 days
+is marked stale; no file gives a "no data yet" card). The dashboard process itself never calls the API: it runs
+on compute nodes, and the login node is where the API is reachable.
+
+Only one member needs the credential; everyone else reads the saved file. It is an OpenStack **application
+credential** (named `arbutus_dashboard`) and lives only in `~/.firdash/arbutus-appcred.json` of that member's
+home directory, never in the repo and never in the shared folder:
+
+```json
+{"id": "<application credential id>", "secret": "<application credential secret>"}
+```
+
+Create it in Horizon (<https://arbutus.cloud.computecanada.ca>): **Identity → Application Credentials → Create
+Application Credential**, name `arbutus_dashboard`, role **member**, set an expiry, create, and copy the ID and
+secret into the file above (`chmod 600 ~/.firdash/arbutus-appcred.json`; the refresh script refuses a file others can
+read). Do not keep the `clouds.yaml` or `openrc.sh` Horizon offers: they hold the same secret, and `.gitignore`
+lists them so they can never land in the repo. An optional `"auth_url"` key overrides the Keystone URL
+(`https://arbutus.cloud.computecanada.ca:5000/v3`). When the credential expires, create a new one and replace the
+file. The credential is read-only in practice (member role, only GETs after the token request), and nothing on
+Arbutus is per user, so there is no Me-page view. In-guest usage (CPU load, memory and disk used inside each VM)
+is not collected: that needs an agent on every VM.
+
 ## Usage
 
 ```bash
@@ -89,6 +117,7 @@ Reload the page to refresh (storage, monthly usage, queue wait and efficiency ar
 ```
 bin/firdash            launcher (symlink into ~/bin to put it on PATH)
 firdash/collectors.py  runs the cluster commands and parses their output
+firdash/arbutus.py     Arbutus (OpenStack) API client, nightly collection and the reader of the saved copy
 firdash/cache.py       TTL cache, storage bundle
 firdash/panels.py      cards and charts
 firdash/lab.py         the Lab page

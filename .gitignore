@@ -8,3 +8,9 @@ Screenshot*.png
 
 # shared copies of the /nearline nightly stats
 var/
+
+# Arbutus application credential: lives only in ~/.firdash/arbutus-appcred.json, never in the repo.
+# These patterns also catch the files Horizon offers for download (they hold the secret too).
+arbutus-appcred.json
+*-openrc.sh
+clouds.yaml

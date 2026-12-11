@@ -1,0 +1,19 @@
+{"servers": [
+  {"id": "s-web", "name": "gaig-web", "status": "ACTIVE", "created": "2025-03-04T10:11:12Z", "updated": "2026-11-01T00:00:00Z",
+   "flavor": {"id": "fl-p8", "links": []}, "image": {"id": "img-ubuntu", "links": []},
+   "addresses": {"def-example-network": [
+     {"version": 4, "addr": "192.168.1.5", "OS-EXT-IPS:type": "fixed", "OS-EXT-IPS-MAC:mac_addr": "fa:16:3e:00:00:01"},
+     {"version": 4, "addr": "203.0.113.10", "OS-EXT-IPS:type": "floating", "OS-EXT-IPS-MAC:mac_addr": "fa:16:3e:00:00:01"}]},
+   "os-extended-volumes:volumes_attached": [{"id": "v-web-data"}],
+   "key_name": "lab", "tenant_id": "p0000000000000000000000000000001", "user_id": "u-someone"},
+  {"id": "s-db", "name": "gaig-db", "status": "SHUTOFF", "created": "2026-11-20T08:00:00Z", "updated": "2026-12-01T00:00:00Z",
+   "flavor": {"id": "fl-c16", "links": []}, "image": "",
+   "addresses": {"def-example-network": [
+     {"version": 4, "addr": "192.168.1.6", "OS-EXT-IPS:type": "fixed", "OS-EXT-IPS-MAC:mac_addr": "fa:16:3e:00:00:02"}]},
+   "os-extended-volumes:volumes_attached": [{"id": "v-db-root"}, {"id": "v-db-data"}],
+   "key_name": "lab", "tenant_id": "p0000000000000000000000000000001", "user_id": "u-someone"},
+  {"id": "s-old", "name": "gaig-old", "status": "ERROR", "created": "2026-12-10T20:00:00Z", "updated": "2026-12-10T20:05:00Z",
+   "flavor": {"id": "fl-p8", "links": []}, "image": {"id": "img-gone", "links": []},
+   "addresses": {},
+   "os-extended-volumes:volumes_attached": [],
+   "key_name": "lab", "tenant_id": "p0000000000000000000000000000001", "user_id": "u-someone"}]}

@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest import mock
 
-from firdash import cache, collectors as c, lab, me, panels, render
+from firdash import arbutus, cache, collectors as c, lab, me, panels, render
 
 ST = {"groups": ["def-a", "def-b"],
       "quotas": [{"label": "def-a /project", "used": 86e12, "quota": 100e12, "files": 1.29e6, "fquota": 2e6},
@@ -25,6 +25,13 @@ HIST = [["1", "j", "COMPLETED", "00:10:00", "01:00:00", "4G", "0:0", "def-a_cpu"
         ["2", "j", "TIMEOUT", "01:00:00", "01:00:00", "4G", "0:0", "def-a_cpu", f"{T.isoformat()}T02:00:00", "me"]]
 USAGE = {"2026-10": {"otheruser": {"cpu": 40000.0, "gpu": 0.0}}, "2026-11": {"otheruser": {"cpu": 50000.0, "gpu": 24.0}, "me": {"cpu": 3600.0, "gpu": 0.0}}}
 WAITS = [(T.isoformat(), 1800.0), ((T - dt.timedelta(days=1)).isoformat(), 7200.0)]
+ARB = {"time": "2026-12-11 03:05", "asof": "2026-12-11", "stale": False, "project": {"id": "p1", "name": "def-example"},
+       "quotas": {"vcpus": {"used": 8, "limit": 64}, "ram_mb": {"used": 12288, "limit": 245760}, "instances": {"used": 1, "limit": 20},
+                  "gigabytes": {"used": 100, "limit": 10000}, "volumes": {"used": 1, "limit": 50}, "floating_ips": {"used": 1, "limit": 2}},
+       "floating_ips": [{"address": "203.0.113.10", "attached": True}],
+       "servers": [{"id": "s-web", "name": "gaig-web", "status": "ACTIVE", "flavor": "p8-12gb", "vcpus": 8, "ram_mb": 12288, "root_gb": 20,
+                    "disk_gb": 100, "image": "Ubuntu-24.04", "private": ["192.168.1.5"], "floating": ["203.0.113.10"],
+                    "created": "2025-03-04T10:11:12Z", "volumes": [{"name": "gaig-web-data", "size_gb": 100}]}]}
 
 
 def boom(exc):
@@ -42,7 +49,8 @@ def fake_lab(**over):
             "queue_now": lambda a: {"jobs": 12, "gpu_jobs": 2, "cpus": 96, "gpus": 3, "pending": 4,
                                     "users": {"otheruser": {"running": 12, "cpus": 96, "gpus": 3, "pending": 4}}}}
     pats.update(over)
-    ms = [mock.patch.object(cache, "storage", pats.pop("storage")), mock.patch.object(c, "USER", "me")]
+    ms = [mock.patch.object(cache, "storage", pats.pop("storage")), mock.patch.object(c, "USER", "me"),
+          mock.patch.object(arbutus, "load", pats.pop("arbutus", lambda: ARB))]
     ms += [mock.patch.object(c, k, v) for k, v in pats.items()]
     return ms
 
@@ -98,8 +106,27 @@ class LabPageTests(unittest.TestCase):
         self.assertIn("2.0 h", kpis)                                  # median of [1800 s, 7200 s] picks index 1 -> 7200 s
         self.assertEqual(alerts, [])
         self.assertIn("otheruser", colors)
-        for sec in ("Storage", "Compute", "Jobs"):
+        for sec in ("Storage", "Compute", "Jobs", "Arbutus cloud"):
             self.assertIn(f'<h2 class="sec">{sec}</h2>', grid)
+
+    def test_lab_arbutus_section(self):
+        kpis, grid, alerts, colors = self.run_lab()
+        self.assertEqual(kpis.count('class="kpi"'), 6)                                      # no new tile
+        self.assertLess(grid.index("Jobs finished per day"), grid.index('<h2 class="sec">Arbutus cloud</h2>'))   # last section
+        for title in ("Arbutus quotas · as of 2026-12-11", "Arbutus vCPUs and RAM by VM · as of 2026-12-11", "Arbutus VMs · 1 · as of 2026-12-11"):
+            self.assertIn(f"<h3>{title}</h3>", grid, title)
+        self.assertIn("gaig-web", grid)
+        self.assertEqual(alerts, [])                                                        # cloud quotas never raise a Fir alert
+        self.assertNotIn("gaig-web", colors)                                                # VM colours stay out of the member palette
+        # missing file: one card that says so; stale file: the warning; broken reader: a 'no data' card, no exception
+        kpis, grid, alerts, colors = self.run_lab(arbutus=lambda: None)
+        self.assertIn("No data yet", grid)
+        self.assertNotIn("Arbutus VMs", grid)
+        kpis, grid, alerts, colors = self.run_lab(arbutus=lambda: dict(ARB, stale=True))
+        self.assertIn("Arbutus quotas · as of 2026-12-11 ⚠ stale", grid)
+        kpis, grid, alerts, colors = self.run_lab(arbutus=boom(OSError("disk gone")))
+        self.assertIn("no data · OSError: disk gone", grid)
+        self.assertIn("Space quota", grid)
 
     def test_lab_survives_a_failing_collector(self):
         kpis, grid, alerts, colors = self.run_lab(usage_by_month=boom(RuntimeError("sreport down")))

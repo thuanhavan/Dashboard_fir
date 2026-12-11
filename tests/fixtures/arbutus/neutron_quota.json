@@ -1,0 +1,5 @@
+{"quota": {
+  "floatingip": {"limit": 2, "used": 2, "reserved": 0},
+  "network": {"limit": 1, "used": 1, "reserved": 0},
+  "port": {"limit": 20, "used": 4, "reserved": 0},
+  "security_group": {"limit": 10, "used": 2, "reserved": 0}}}

@@ -1,0 +1,127 @@
+# Fir dashboard: Arbutus section on the Lab page
+
+Date: 2026-12-11. Status: requested by Fang in conversation, implemented with this spec.
+
+## Goal
+
+Show the lab's Arbutus project (the Alliance OpenStack cloud) on the Lab page next to the Fir figures, so the
+PI and Steve can see at a glance how much of the cloud allocation is in use and which VMs hold it: quota bars,
+a VM table, and one stacked bar each for vCPUs and RAM by VM.
+
+## Not in scope
+
+- In-guest usage (CPU load, memory used, disk used inside each VM). That needs an agent on every VM and the lab
+  has access to only one of them. Possible later step: a small exporter on each VM writing a line to a shared
+  place, merged into `arbutus.json` by the refresh script.
+- VM owners. The OpenStack API does not expose who created another member's VM through a member-role
+  application credential (`user_id` on a server is the creator only with admin rights), so no owner column.
+- Anything that writes to the cloud. The credential has the member role but the code only ever sends GETs after
+  the one POST that gets a token.
+- A Me-page view. Nothing on Arbutus is per user.
+
+## Data source and where it runs
+
+The OpenStack REST API, read with `urllib` only (the repo is standard library only; no openstacksdk).
+
+- **Auth.** Keystone v3, `POST https://arbutus.cloud.computecanada.ca:5000/v3/auth/tokens` with
+  `{"auth": {"identity": {"methods": ["application_credential"], "application_credential": {"id": …, "secret": …}}}}`.
+  The reply carries the token in the `X-Subject-Token` header and the service catalog in the body; the public
+  endpoints of `compute` (Nova), `volumev3` (Cinder), `network` (Neutron) and `image` (Glance) come from that
+  catalog, so nothing but the auth URL is hard-coded. The credential file may carry an optional `auth_url` key
+  for the day the hostname changes (the Horizon download already uses `identity.arbutus.alliancecan.ca`).
+- **Credential.** Only in `~/.firdash/arbutus-appcred.json` (mode 600, keys `id` and `secret`), the application
+  credential named `arbutus_dashboard` in Horizon. Never in the repo: `.gitignore` lists `arbutus-appcred.json`,
+  `*-openrc.sh` and `clouds.yaml` (the two files Horizon offers for download hold the secret too). It is read
+  from the home directory only, never from, copied to or documented under the shared repo folder
+  `/project/def-kanj241/A01_GAIG_data_repo/C01_pipelines/fir-dashboard`, which the whole group can read. A
+  credential file readable by group or others is refused with a message that says to chmod 600 it. Error
+  messages never include the secret or a response body (the auth reply could echo the request).
+- **Where.** Same nightly-source pattern as the nearline scan: `bin/firdash-refresh-stats` on a login node
+  (login nodes reach the API; compute nodes, where the dashboard runs, must never call it) writes
+  `var/stats/arbutus.json` in the shared copy with a `time` stamp, through the same `_save_stats` as the
+  nearline copies (shared folder first, `~/.firdash/stats/` fallback). Only one person needs the credential;
+  everyone else reads the saved JSON. If the credential file is missing when the refresh runs, the Arbutus
+  part is skipped with one line on stdout and the previous `arbutus.json` stays. If the API fails, one line on
+  stderr, previous file kept. The nearline part runs first and is never affected.
+- **Pages** only read the file (`arbutus.load()`, cached on the 5-minute clock like everything else) and show
+  "as of <date>". Missing file: one card "Arbutus · no data yet" with the refresh command. Older than 2 days:
+  the cards still show the data, titled "as of <date>", with a stale warning under the quota chart.
+
+## What is collected (per project, one file)
+
+| Field | API |
+|---|---|
+| vCPUs, RAM, instances used vs quota | Nova `GET /limits` (`totalCoresUsed`/`maxTotalCores`, `totalRAMUsed`/`maxTotalRAMSize`, `totalInstancesUsed`/`maxTotalInstances`) |
+| volume GB and volume count used vs quota | Cinder `GET /limits` (`totalGigabytesUsed`/`maxTotalVolumeGigabytes`, `totalVolumesUsed`/`maxTotalVolumes`) |
+| floating IPs used vs quota, and the list | Neutron `GET /v2.0/quotas/<project>/details.json` (`floatingip.used`/`limit`), `GET /v2.0/floatingips` (address, attached or not) |
+| servers | Nova `GET /servers/detail`: name, status, flavor id, image id, addresses (`OS-EXT-IPS:type` fixed = private, floating), created, attached volume ids |
+| flavor vCPU, RAM, root disk | Nova `GET /flavors/<id>`, once per distinct id |
+| image name | Glance `GET /v2/images/<id>` for image-booted VMs; for boot-from-volume VMs the `volume_image_metadata.image_name` of the attached bootable volume. A deleted image reads "(deleted image)" |
+| attached volumes with sizes | Cinder `GET /volumes/detail`, matched to servers by `attachments[].server_id` |
+
+A quota limit of -1 means unlimited and is shown as such (no percentage).
+
+`var/stats/arbutus.json`:
+
+```
+{"time": "2026-12-11 03:05", "project": {"id": "…", "name": "def-…"},
+ "quotas": {"vcpus": {"used": 40, "limit": 64}, "ram_mb": {…}, "instances": {…},
+            "gigabytes": {…}, "volumes": {…}, "floating_ips": {…}},
+ "floating_ips": [{"address": "206.12.x.y", "attached": true}, …],
+ "servers": [{"id": "…", "name": "gaig-web", "status": "ACTIVE", "flavor": "p8-12gb", "vcpus": 8, "ram_mb": 12288,
+              "root_gb": 0, "disk_gb": 120, "image": "Ubuntu-24.04", "private": ["192.168.1.5"],
+              "floating": ["206.12.x.y"], "created": "2025-03-04T10:11:12Z",
+              "volumes": [{"name": "gaig-web-root", "size_gb": 20}, …]}, …]}
+```
+
+`disk_gb` is the sum of attached volume sizes; `root_gb` is the flavor's root disk when the VM booted from an
+image (0 for boot-from-volume VMs), shown added to the disk column with the split in the tooltip.
+
+## Shown on the Lab page (new section "Arbutus cloud", after Jobs)
+
+1. **Arbutus quotas · as of <date>**: five bars, vCPUs, RAM, volume space, instances, floating IPs, each
+   used/quota in the same style as the Space quota chart (0-100 %, amber at 85 %, red at 95 %, red dashed
+   line at 95 %). Under it: the project name, the count of floating IPs not attached to any VM, and the stale
+   warning when the file is older than 2 days.
+2. **Arbutus vCPUs and RAM by VM**: two stacked bars, vCPUs and RAM, one segment per VM in the VM's colour,
+   scaled to the quota so the empty part of the track is what is free; the VM name under each segment that is
+   wide enough; VMs that are not ACTIVE are hatched (they still hold the quota). Legend of VMs.
+3. **Arbutus VMs · N**: table with name (image name as tooltip), status, flavor, vCPU, RAM, disk (volumes +
+   root disk), floating IP, age (from `created`). Rows that are not ACTIVE are amber, ERROR rows red.
+
+No KPI tile and no alert line: the quota bars carry the colour.
+
+## Code layout
+
+```
+firdash/arbutus.py      NEW: credential(), Client (auth + catalog), collect(), refresh(), load()
+firdash/collectors.py   newest_stats(name) shared by nearline_scan() and arbutus.load()
+firdash/panels.py       arbutus_quota_chart, arbutus_alloc_chart, arbutus_vm_table, arbutus_cards, age_text
+firdash/lab.py          the section
+firdash/render.py       CSS for the highlighted table rows
+bin/firdash-refresh-stats   the Arbutus step after the nearline scan
+tests/test_arbutus.py   collector tests against tests/fixtures/arbutus/*.json (trimmed, invented API replies)
+tests/test_panels.py, tests/test_pages.py   chart, table and page tests
+```
+
+`bin/firdash-jupyter-setup` is not touched (it already calls the refresh script, which now also does Arbutus
+when the credential is present; on anyone else's account it prints the one-line skip).
+
+## Testing
+
+- Collector: `collect()` against a fake fetcher that serves the fixture replies keyed by URL path: quotas,
+  servers with flavor, image, addresses, volumes and disk sums, boot-from-volume image name, flavor lookups
+  once per id, unlimited quota, a deleted image. Auth error text never contains the secret. `credential()`:
+  missing file is None, bad mode is refused. `load()`: none, fresh, stale, newest copy wins. `refresh()`
+  without a credential writes nothing.
+- Panels: quota bars with percentages and the 95 % line; allocation bars hatched for SHUTOFF; table row
+  classes and the age text.
+- Page: the section and its three cards appear with "as of"; no file gives the "no data yet" card; a stale
+  file gives the warning; a broken file gives a "no data ·" card, not an exception.
+- Manual, on Fir: run the refresh script on a login node, then `bin/firdash --html lab.html` and check the
+  section at desktop and phone widths.
+
+## Rollback
+
+Delete `var/stats/arbutus.json` (the card says "no data yet") or revert the commit; no other data format
+changes.

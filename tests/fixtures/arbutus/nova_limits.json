@@ -1,0 +1,6 @@
+{"limits": {"rate": [], "absolute": {
+  "maxTotalCores": 64, "totalCoresUsed": 40,
+  "maxTotalRAMSize": 245760, "totalRAMUsed": 102400,
+  "maxTotalInstances": 20, "totalInstancesUsed": 3,
+  "maxTotalKeypairs": 100, "maxServerMeta": 128, "maxServerGroups": 10, "maxServerGroupMembers": 10,
+  "totalServerGroupsUsed": 0, "maxSecurityGroups": -1, "totalSecurityGroupsUsed": 0}}}

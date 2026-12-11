@@ -1,0 +1,1 @@
+{"flavor": {"id": "fl-p8", "name": "p8-12gb", "vcpus": 8, "ram": 12288, "disk": 20, "swap": "", "OS-FLV-EXT-DATA:ephemeral": 0, "os-flavor-access:is_public": true}}

@@ -75,7 +75,7 @@ def shell(page, days, kpis, grid, alerts, colors, static, side=""):
     foot = ("static snapshot: rerun to refresh" if static else
             f"live data (Slurm, lfs quota) at most {CACHE_TTL // 60} min old · page reloads itself every {CACHE_TTL // 60} min · "
             "nightly sources show their own date")
-    fills = list(dict.fromkeys(list(colors.values()) + [OTHER]))   # one <pattern> per distinct colour
+    fills = list(dict.fromkeys(list(colors.values()) + SERIES + [OTHER]))   # one <pattern> per distinct colour; the whole series, since VM segments cycle it
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>Research Computing Dashboard · {title}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>{CSS}</style></head><body>
@@ -180,6 +180,7 @@ svg .hover{{fill:transparent}} svg .hover:hover{{fill:rgba(255,255,255,.05)}}
 details{{margin:4px 0;overflow-x:auto}} summary{{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 0}}
 table{{border-collapse:collapse;font-size:12px;width:100%;margin:6px 0 10px;font-variant-numeric:tabular-nums}}
 td,th{{border-bottom:1px solid var(--grid);padding:4px 6px;text-align:left}} th{{color:var(--muted);font-weight:500}}
+tr.warn td{{color:{WARN}}} tr.crit td{{color:#e66767}}   /* Arbutus VMs that are not running */
 @media (max-width:820px){{
  body{{display:block}} aside{{display:none}}
  main{{padding:12px}} .top{{flex-direction:column;align-items:stretch;padding:12px;min-height:0}} .logo{{display:none}}

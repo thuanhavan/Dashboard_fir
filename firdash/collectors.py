@@ -246,13 +246,19 @@ def refresh_nearline_scan(group):
 
 def nearline_scan(group):
     """The newest saved scan for the group, or None."""
-    name = f"nearline-scan-{group}.json"
+    return newest_stats(f"nearline-scan-{group}.json")
+
+
+def newest_stats(name):
+    """The copy of a saved stats file with the newest "time" across STATS_DIRS, or None (missing or unreadable)."""
     best = None
     for d in STATS_DIRS:
         try:
             with open(os.path.join(d, name)) as f:
                 cand = json.load(f)
         except (OSError, ValueError):
+            continue
+        if not isinstance(cand, dict):
             continue
         if best is None or cand.get("time", "") > best.get("time", ""):
             best = cand

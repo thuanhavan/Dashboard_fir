@@ -1,0 +1,5 @@
+{"limits": {"rate": [], "absolute": {
+  "maxTotalVolumeGigabytes": 10000, "totalGigabytesUsed": 1140,
+  "maxTotalVolumes": 50, "totalVolumesUsed": 4,
+  "maxTotalSnapshots": 10, "totalSnapshotsUsed": 0,
+  "maxTotalBackups": 10, "totalBackupsUsed": 0, "maxTotalBackupGigabytes": 1000, "totalBackupGigabytesUsed": 0}}}

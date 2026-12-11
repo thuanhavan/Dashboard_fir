@@ -1,3 +1,4 @@
+import datetime as dt
 import unittest
 from unittest import mock
 
@@ -275,3 +276,93 @@ class OwnFolderTests(unittest.TestCase):
         self.assertIn("my own folder · lab rule 1 TiB each", card)
         self.assertIn("<td>def-a/me/data</td>", card)
 
+
+
+ARB = {"time": "2026-12-11 03:05", "asof": "2026-12-11", "stale": False, "project": {"id": "p1", "name": "def-example"},
+       "quotas": {"vcpus": {"used": 40, "limit": 64}, "ram_mb": {"used": 102400, "limit": 245760}, "instances": {"used": 3, "limit": 20},
+                  "gigabytes": {"used": 1140, "limit": 10000}, "volumes": {"used": 4, "limit": 50}, "floating_ips": {"used": 2, "limit": 2}},
+       "floating_ips": [{"address": "203.0.113.10", "attached": True}, {"address": "203.0.113.11", "attached": False}],
+       "servers": [{"id": "s-db", "name": "gaig-db", "status": "SHUTOFF", "flavor": "c16-90gb-392", "vcpus": 16, "ram_mb": 92160, "root_gb": 0,
+                    "disk_gb": 1040, "image": "Rocky-9", "private": ["192.168.1.6"], "floating": [], "created": "2026-11-20T08:00:00Z",
+                    "volumes": [{"name": "gaig-db-root", "size_gb": 40}, {"name": "gaig-db-data", "size_gb": 1000}]},
+                   {"id": "s-web", "name": "gaig-web", "status": "ACTIVE", "flavor": "p8-12gb", "vcpus": 8, "ram_mb": 12288, "root_gb": 20,
+                    "disk_gb": 100, "image": "Ubuntu-24.04", "private": ["192.168.1.5"], "floating": ["203.0.113.10"], "created": "2025-03-04T10:11:12Z",
+                    "volumes": [{"name": "gaig-web-data", "size_gb": 100}]},
+                   {"id": "s-old", "name": "gaig-old", "status": "ERROR", "flavor": "p8-12gb", "vcpus": 8, "ram_mb": 12288, "root_gb": 20,
+                    "disk_gb": 0, "image": "(deleted image)", "private": [], "floating": [], "created": "2026-12-10T20:00:00Z", "volumes": []}]}
+NOW = dt.datetime(2026, 12, 11, 9, 0, tzinfo=dt.timezone.utc)
+
+
+class ArbutusPanelTests(unittest.TestCase):
+    def test_quota_chart_rows_and_95_line(self):
+        html = p.arbutus_quota_chart(ARB)
+        for lab_ in ("vCPUs", "RAM", "Volume space", "Instances", "Floating IPs"):
+            self.assertIn(f'text-anchor="end">{lab_}</text>', html)
+        self.assertIn('<tspan class="strong">62%</tspan>  40 / 64</text>', html)
+        self.assertIn('<tspan class="strong">42%</tspan>  100 / 240 GiB</text>', html)
+        self.assertIn('<tspan class="strong">⚠ 100%</tspan>  2 / 2</text>', html)
+        self.assertIn('class="ref"', html)
+        self.assertEqual(html.count(f'fill="{p.CRIT}"'), 1)      # only the floating IPs are at 95 %+
+
+    def test_quota_chart_unlimited(self):
+        d = dict(ARB, quotas=dict(ARB["quotas"], vcpus={"used": 40, "limit": -1}))
+        html = p.arbutus_quota_chart(d)
+        self.assertIn('<tspan class="strong">40</tspan>  no limit', html)
+
+    def test_alloc_chart_stacks_vms_scaled_to_quota_and_hatches_stopped_ones(self):
+        html = p.arbutus_alloc_chart(ARB)
+        self.assertIn('<tspan class="strong">32</tspan> of 64</text>', html)                 # vCPUs row: 16 + 8 + 8 of the quota
+        self.assertIn('<tspan class="strong">114 GiB</tspan> of 240 GiB</text>', html)
+        self.assertIn("gaig-db: 16 · c16-90gb-392 · SHUTOFF", html)
+        self.assertIn("url(#h", html)                                                       # SHUTOFF and ERROR hatched
+        self.assertEqual(html.count("url(#h"), 4)                                            # two VMs x two rows
+        self.assertIn('class="sub" text-anchor="middle">gaig-db</text>', html)
+        self.assertIn("not running (still holds the quota)", html)
+        self.assertLess(html.index("gaig-db</span>"), html.index("gaig-web</span>"))        # legend in the saved order
+
+    def test_vm_table_highlights_and_age(self):
+        html = p.arbutus_vm_table(ARB, NOW)
+        self.assertEqual(html.count('<tr class="warn">'), 1)
+        self.assertEqual(html.count('<tr class="crit">'), 1)
+        self.assertEqual(html.count('<tr class="">'), 1)
+        self.assertIn('<td title="image: Ubuntu-24.04">gaig-web</td>', html)
+        self.assertIn("<td>shutoff</td>", html)
+        self.assertIn('<td title="root disk 20 GB + gaig-web-data 100 GB">120 GB</td>', html)
+        self.assertIn('<td title="gaig-db-root 40 GB, gaig-db-data 1000 GB">1,040 GB</td>', html)
+        self.assertIn('<td title="private: 192.168.1.5">203.0.113.10</td>', html)
+        self.assertIn("<td>—</td>", html)
+        self.assertIn('<td title="2026-12-10T20:00:00Z">13 h</td>', html)
+        self.assertIn('<td title="2026-11-20T08:00:00Z">21 d</td>', html)
+        self.assertIn('<td title="2025-03-04T10:11:12Z">1.8 y</td>', html)
+        self.assertIn("<td>90 GiB</td>", html)
+
+    def test_age_text(self):
+        self.assertEqual(p.age_text("", NOW), "")
+        self.assertEqual(p.age_text("garbage", NOW), "")
+        self.assertEqual(p.age_text("2026-12-11T08:00:00Z", NOW), "1 h")
+        self.assertEqual(p.age_text("2026-12-11T10:00:00Z", NOW), "0 h")                # clock skew is not negative
+
+    def test_cards(self):
+        cards = p.arbutus_cards(ARB, NOW)
+        self.assertEqual(len(cards), 3)
+        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11</h3>", cards[0])
+        self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM.", cards[0])
+        self.assertNotIn("Stale", cards[0])
+        self.assertIn("bin/firdash-refresh-stats</code>", cards[0])
+        self.assertIn("<h3>Arbutus vCPUs and RAM by VM · as of 2026-12-11</h3>", cards[1])
+        self.assertIn("<h3>Arbutus VMs · 3 · as of 2026-12-11</h3>", cards[2])
+        self.assertIn("Owners are not visible", cards[2])
+
+    def test_cards_stale_and_missing(self):
+        cards = p.arbutus_cards(dict(ARB, stale=True), NOW)
+        self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 ⚠ stale</h3>", cards[0])
+        self.assertIn("⚠ Stale: the saved file is more than 2 days old.", cards[0])
+        cards = p.arbutus_cards(None)
+        self.assertEqual(len(cards), 1)
+        self.assertIn("No data yet", cards[0])
+        self.assertIn("bin/firdash-refresh-stats</code>", cards[0])
+
+    def test_cards_survive_a_broken_file(self):
+        cards = p.arbutus_cards({"time": "2026-12-11 03:05", "servers": [{"id": "x"}], "quotas": "junk"}, NOW)
+        self.assertEqual(len(cards), 3)
+        self.assertIn("no data · ", "".join(cards))

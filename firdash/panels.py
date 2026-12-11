@@ -4,6 +4,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 from . import collectors as c
+from .arbutus import STALE_DAYS
 from .collectors import SIZE_LIMIT
 from .charts import CRIT, GOOD, OTHER, SERIES, WARN, bars, columns, count, dual_columns, esc, legend, line, nice_step, pair, size, status_fill
 
@@ -597,3 +598,128 @@ def my_files_card(data, scanning, static, groups=()):
                  '<span class="muted">3–15 min in the background; this card updates when it is done.</span></form>')
     return card("My files in /project", body)
 
+
+
+# ---- Arbutus cloud (read from var/stats/arbutus.json; see firdash/arbutus.py) ------------------------------------
+
+ARBUTUS_ROWS = [("vCPUs", "vcpus", lambda v: f"{v:,.0f}"),
+                ("RAM", "ram_mb", lambda v: f"{v / 1024:,.0f} GiB"),
+                ("Volume space", "gigabytes", lambda v: f"{v:,.0f} GB"),
+                ("Instances", "instances", lambda v: f"{v:,.0f}"),
+                ("Floating IPs", "floating_ips", lambda v: f"{v:,.0f}")]
+ARBUTUS_NOTE = (f'<p class="muted">To refresh: on a login node, with the credential in ~/.firdash/arbutus-appcred.json, run '
+                f'<code>{REFRESH_CMD}</code>.</p>')
+
+
+def age_text(created, now=None):
+    """'3 h', '12 d', '1.4 y' since an ISO time such as 2025-03-04T10:11:12Z; '' when unknown."""
+    try:
+        t = dt.datetime.fromisoformat(created.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return ""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=dt.timezone.utc)
+    days = max((now - t).total_seconds(), 0) / 86400
+    return f"{days * 24:.0f} h" if days < 1 else f"{days:.0f} d" if days < 365 else f"{days / 365:.1f} y"
+
+
+def vm_colors(servers):
+    """{server id: colour}, cycling the series in the saved order (biggest VM first)."""
+    return {s["id"]: SERIES[i % len(SERIES)] for i, s in enumerate(servers)}
+
+
+def arbutus_quota_chart(data):
+    """Five bars, used as a share of the quota, same look as the Space quota chart; an unlimited quota (-1) has
+    no bar, only the used figure."""
+    rows = []
+    for label, key, fmt in ARBUTUS_ROWS:
+        q = data.get("quotas", {}).get(key)
+        if not q:
+            continue
+        used, limit = q.get("used", 0) or 0, q.get("limit", -1)
+        if limit is None or limit < 0:
+            rows.append((label, [], f'<tspan class="strong">{fmt(used)}</tspan>  no limit'))
+            continue
+        p = 100 * used / max(limit, 1)
+        rows.append((label, [(p, status_fill(p), f"{label}: {fmt(used)} of {fmt(limit)} ({p:.0f}%)", False, None)],
+                     f'<tspan class="strong">{"⚠ " if p >= 85 else ""}{p:.0f}%</tspan>  {pair(used, limit, fmt)}'))
+    if not rows:
+        return '<p class="muted">No quota figures in the saved file.</p>'
+    return bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", ref=95)
+
+
+def arbutus_alloc_chart(data, colors=None):
+    """Two stacked bars, vCPUs and RAM, one segment per VM (name under segments wide enough), scaled to the quota
+    so the empty track is what is free. VMs that are not ACTIVE are hatched: they still hold the quota."""
+    servers = data.get("servers", [])
+    if not servers:
+        return '<p class="muted">No VMs in the project.</p>'
+    colors = colors or vm_colors(servers)
+    rows = []
+    for label, key, qkey, fmt in (("vCPUs", "vcpus", "vcpus", lambda v: f"{v:,.0f}"),
+                                  ("RAM", "ram_mb", "ram_mb", lambda v: f"{v / 1024:,.0f} GiB")):
+        total = sum(s.get(key, 0) or 0 for s in servers)
+        q = data.get("quotas", {}).get(qkey, {})
+        limit = q.get("limit", -1)
+        cap = limit if limit and limit > 0 else max(total, 1)
+        segs = []
+        for s in servers:
+            v = s.get(key, 0) or 0
+            if not v:
+                continue
+            off = s.get("status") != "ACTIVE"
+            tip = f"{s['name']}: {fmt(v)} · {s.get('flavor', '')} · {s.get('status', '')}"
+            segs.append((100 * v / cap, colors[s["id"]], tip, off, s["name"]))
+        right = f'<tspan class="strong">{fmt(total)}</tspan> of {fmt(cap)}' if limit and limit > 0 else f'<tspan class="strong">{fmt(total)}</tspan>  no limit'
+        rows.append((label, segs, right))
+    html = bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", sublabels=True, row_h=30, value_w=170)
+    html += legend([(s["name"], colors[s["id"]]) for s in servers]).replace(
+        "</div>", '<span><i class="hatch"></i>not running (still holds the quota)</span></div>')
+    return html
+
+
+def arbutus_vm_table(data, now=None):
+    """Name (image as tooltip), status, flavor, vCPU, RAM, disk, floating IP, age. Rows that are not ACTIVE are
+    amber; ERROR rows red."""
+    servers = data.get("servers", [])
+    if not servers:
+        return '<p class="muted">No VMs in the project.</p>'
+    head = "".join(f"<th>{h}</th>" for h in ("Name", "Status", "Flavor", "vCPU", "RAM", "Disk", "Floating IP", "Age"))
+    rows = []
+    for s in servers:
+        st = s.get("status", "?")
+        cls = "" if st == "ACTIVE" else "crit" if st == "ERROR" else "warn"
+        vols = ", ".join(f"{v['name']} {v['size_gb']} GB" for v in s.get("volumes", []))
+        root = s.get("root_gb", 0) or 0
+        disk_tip = (f"root disk {root} GB" if root else "") + ((" + " if root and vols else "") + vols)
+        ip = ", ".join(s.get("floating", [])) or "—"
+        cells = [(esc(s["name"]), f'image: {esc(s.get("image", ""))}'),
+                 (esc(st.replace("_", " ").lower()), ""), (esc(s.get("flavor", "")), ""),
+                 (f"{s.get('vcpus', 0):,}", ""), (f"{(s.get('ram_mb', 0) or 0) / 1024:,.0f} GiB", ""),
+                 (f"{root + (s.get('disk_gb', 0) or 0):,} GB", esc(disk_tip)),
+                 (esc(ip), esc(", ".join(s.get("private", [])) and "private: " + ", ".join(s.get("private", [])))),
+                 (esc(age_text(s.get("created", ""), now)), esc(s.get("created", "")))]
+        rows.append(f'<tr class="{cls}">' + "".join(f'<td title="{t}">{v}</td>' if t else f"<td>{v}</td>" for v, t in cells) + "</tr>")
+    return f"<table><tr>{head}</tr>{''.join(rows)}</table>"
+
+
+def arbutus_cards(data, now=None):
+    """The three Lab cards for the Arbutus project from arbutus.load(); one 'no data yet' card when data is None."""
+    if not data:
+        return [card("Arbutus cloud", '<p class="muted">No data yet: nobody has run the refresh script with the Arbutus credential.</p>' + ARBUTUS_NOTE)]
+    asof = data.get("asof") or data.get("time", "")[:10]
+    n = len(data.get("servers", []))
+    loose = sum(1 for f in data.get("floating_ips", []) if not f.get("attached"))
+    notes = f'<p class="muted">Project {esc(data.get("project", {}).get("name") or data.get("project", {}).get("id", ""))} · collected {esc(data.get("time", ""))}'
+    notes += f" · {loose} floating IP{'s' if loose != 1 else ''} not attached to any VM" if loose else ""
+    notes += ".</p>"
+    if data.get("stale"):
+        notes += f'<p class="muted">⚠ Stale: the saved file is more than {STALE_DAYS} days old.</p>'
+    notes += ARBUTUS_NOTE
+    tag = f" · as of {asof}" + (" ⚠ stale" if data.get("stale") else "")
+    return [safe("Arbutus quotas", lambda: card(f"Arbutus quotas{tag}", arbutus_quota_chart(data) + notes)),
+            safe("Arbutus vCPUs and RAM by VM", lambda: card(f"Arbutus vCPUs and RAM by VM{tag}", arbutus_alloc_chart(data))),
+            safe("Arbutus VMs", lambda: card(f"Arbutus VMs · {n}{tag}", arbutus_vm_table(data, now)
+                                             + '<p class="muted">Disk = attached volumes plus the root disk of image-booted VMs; hover a name for its image. '
+                                             'Owners are not visible through the API. In-guest load is not collected.</p>'))]
