@@ -608,7 +608,7 @@ ARBUTUS_ROWS = [("vCPUs", "vcpus", lambda v: f"{v:,.0f}"),
                 ("Instances", "instances", lambda v: f"{v:,.0f}"),
                 ("Floating IPs", "floating_ips", lambda v: f"{v:,.0f}")]
 ARBUTUS_NOTE = ('<p class="muted">Collected every 5 min by a cron job on the gaig VM and fetched from there; if that copy cannot be '
-                f'reached the last saved one is shown. By hand, with the credential: <code>{REFRESH_CMD}</code>.</p>')
+                'reached the last saved one is shown. Nobody needs to run anything.</p>')
 
 
 def age_text(created, now=None):
@@ -771,6 +771,41 @@ def arbutus_trend_chart(data):
     return html + "</p>"
 
 
+def arbutus_usage_chart(data, now=None):
+    """What is in use inside each VM that reports it: CPU (average since the previous sample), memory, each disk,
+    each GPU, as % of what the VM has. VMs without a reporter are named under the chart."""
+    usage = data.get("usage") or {}
+    now = now or dt.datetime.now(dt.timezone.utc)
+    rows, missing = [], []
+    for s in data.get("servers", []):
+        u = usage.get(s["id"])
+        if not u or now.timestamp() - (u.get("ts") or 0) > 3600:
+            missing.append(s["name"])
+            continue
+        name = s["name"]
+
+        def row(label, p, text, tip):
+            rows.append((label, [(p, status_fill(p), f"{name} {tip}", False, None)], f'<tspan class="strong">{p:.0f}%</tspan>  {text}'))
+        if u.get("cpu_pct") is not None:
+            row(f"{name} · CPU", u["cpu_pct"], f"of {u.get('cores', 0)} cores · load {u.get('load1', 0):.1f}", f"CPU: {u['cpu_pct']:.1f}% average since the previous sample")
+        else:
+            rows.append((f"{name} · CPU", [], f"load {u.get('load1', 0):.1f} · first sample"))
+        if u.get("mem_total_mb"):
+            p = 100 * u["mem_used_mb"] / u["mem_total_mb"]
+            row(f"{name} · memory", p, f"{u['mem_used_mb'] / 1024:.1f} / {u['mem_total_mb'] / 1024:.1f} GiB", f"memory: {u['mem_used_mb']:,} of {u['mem_total_mb']:,} MiB")
+        for d in u.get("disks", []):
+            if d.get("total_gb"):
+                p = 100 * d["used_gb"] / d["total_gb"]
+                row(f"{name} · {d['mount']}"[:34], p, f"{d['used_gb']:,.0f} / {d['total_gb']:,.0f} GiB", f"{d['mount']}: {d['used_gb']:,.1f} of {d['total_gb']:,.1f} GiB")
+        for i, g in enumerate(u.get("gpus", [])):
+            row(f"{name} · GPU {i}", g.get("util", 0), f"mem {g.get('mem_used_mb', 0) / 1024:.1f} / {g.get('mem_total_mb', 0) / 1024:.1f} GiB", f"GPU {i}: {g.get('util', 0):.0f}% busy")
+    note = (f'<p class="muted">Measured inside the VM every 5 min; CPU is the average since the previous sample. '
+            + (f'No reporter on: {esc(", ".join(missing))}.' if missing else "Every VM reports.") + "</p>")
+    if not rows:
+        return '<p class="muted">No VM reports its own usage yet.</p>' + note
+    return bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", ref=95, label_w=230, value_w=180, row_h=28, bar_h=16, width=700) + note
+
+
 def credential_note(data, now=None):
     """(text, css class) about the application credential's expiry; ('', '') when unknown."""
     cred = data.get("credential") if data else None
@@ -811,6 +846,7 @@ def arbutus_cards(data, now=None):
             safe("Arbutus VMs", lambda: card(f"Arbutus VMs · {n}{tag}", arbutus_vm_table(data, now)
                                              + '<p class="muted">Disk = attached volumes plus the root disk of image-booted VMs; hover a name for its image. '
                                              'Owners are not visible through the API. In-guest load is not collected.</p>')),
+            safe("Arbutus usage inside the VMs", lambda: card(f"Arbutus usage inside the VMs{tag}", arbutus_usage_chart(data, now))),
             safe("Arbutus volumes", lambda: card(f"Arbutus volumes · {len(data.get('volumes') or [])}{tag}", arbutus_volume_table(data, now))),
             safe("Arbutus quota trend", lambda: card("Arbutus quota trend · % used per day", arbutus_trend_chart(data))),
             safe("Arbutus open ports", lambda: card(f"Arbutus ports open to the internet{tag}", arbutus_ports_table(data)))]

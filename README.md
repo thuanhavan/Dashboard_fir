@@ -78,7 +78,7 @@ neither is needed while the VM job runs.
 On the VM (`gaig-interface-basic`): the no-login system user `firdash` owns the credential
 (`/var/lib/firdash-arbutus/.firdash/arbutus-appcred.json`, mode 600) and the output folder
 (`/var/www/fir-gaig/arbutus-<token>/data.json`); the code is a copy of `bin/firdash-arbutus-publish` and
-`firdash/{__init__,arbutus,collectors}.py` under `/opt/firdash-arbutus` (copy them again after changing the
+`firdash/{__init__,arbutus,collectors,guest}.py` under `/opt/firdash-arbutus` (copy them again after changing the
 collector); the schedule is `/etc/cron.d/firdash-arbutus`, errors go to `/var/lib/firdash-arbutus/publish.log`.
 Remove: `rm /etc/cron.d/firdash-arbutus`, `rm -r /var/www/fir-gaig/arbutus-* /opt/firdash-arbutus`,
 `userdel -r firdash`. When the credential expires, replace the file there (and on Fir, if kept).
@@ -99,7 +99,11 @@ lists them so they can never land in the repo. An optional `"auth_url"` key over
 (`https://arbutus.cloud.computecanada.ca:5000/v3`). When the credential expires, create a new one and replace the
 file. The credential is read-only in practice (member role, only GETs after the token request), and nothing on
 Arbutus is per user, so there is no Me-page view. In-guest usage (CPU load, memory and disk used inside each VM)
-is not collected: that needs an agent on every VM.
+is collected only for VMs that report it. Today that is the gaig VM itself: the publisher is started with
+`--guest /var/lib/firdash-arbutus` and adds its own reading (`firdash/guest.py`: CPU averaged between runs, memory,
+each disk, GPUs if any) under `usage`. Another VM joins by running the same sampler and delivering its JSON into
+`/var/lib/firdash-arbutus/usage/<name>.json` on the gaig VM within 15 minutes; that delivery is not set up for any
+VM yet. The card names the VMs that do not report.
 
 ## Usage
 

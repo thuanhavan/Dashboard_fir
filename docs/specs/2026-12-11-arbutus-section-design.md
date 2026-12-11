@@ -172,6 +172,19 @@ Asked for by Fang after the first real data showed volume space at 94 % and volu
 The security-group and credential lookups are optional: if either fails the rest is still collected and the
 card or note says the copy has no such data.
 
+## Amendment 4, 2026-12-11: usage inside the VMs, starting with the gaig VM
+
+The first version left in-guest usage out. Fang asked for it, at least for the VM the lab controls. OpenStack
+does not expose it to a member (Nova diagnostics is admin-only), so it is measured inside the VM:
+`firdash/guest.py` reads `/proc/stat` (CPU averaged between two runs, counters kept in a state file),
+`/proc/meminfo` (total minus MemAvailable), `statvfs` of the real filesystems of 1 GB or more except /boot, and
+`nvidia-smi` when present, and finds its own server id from the metadata service. The publisher, which already
+runs on the gaig VM every 5 minutes, adds that reading as `data["usage"][<server id>]` (`--guest DIR`) and merges
+any `DIR/usage/*.json` another VM delivers, dropping readings older than 15 minutes. Card "Arbutus usage inside
+the VMs": one bar per VM and measure as % of what the VM has, same colours and 95 % line as the quota bars; VMs
+with no reading are named under the chart. Not done: delivery from the other three VMs (needs a login on each
+and a way in, for example an scp key restricted to that one folder).
+
 ## Rollback
 
 Delete `var/stats/arbutus.json` (the card says "no data yet") or revert the commit; no other data format

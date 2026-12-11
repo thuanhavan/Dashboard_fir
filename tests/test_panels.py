@@ -344,11 +344,11 @@ class ArbutusPanelTests(unittest.TestCase):
 
     def test_cards(self):
         cards = p.arbutus_cards(ARB, NOW)
-        self.assertEqual(len(cards), 6)
+        self.assertEqual(len(cards), 7)
         self.assertIn("<h3>Arbutus quotas · as of 2026-12-11 03:05</h3>", cards[0])
         self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM.", cards[0])
         self.assertNotIn("Stale", cards[0])
-        self.assertIn("bin/firdash-refresh-stats</code>", cards[0])
+        self.assertIn("Nobody needs to run anything", cards[0])
         self.assertIn("<h3>Arbutus vCPUs and RAM by VM · as of 2026-12-11 03:05</h3>", cards[1])
         self.assertIn("<h3>Arbutus VMs · 3 · as of 2026-12-11 03:05</h3>", cards[2])
         self.assertIn("Owners are not visible", cards[2])
@@ -360,11 +360,10 @@ class ArbutusPanelTests(unittest.TestCase):
         cards = p.arbutus_cards(None)
         self.assertEqual(len(cards), 1)
         self.assertIn("No data yet", cards[0])
-        self.assertIn("bin/firdash-refresh-stats</code>", cards[0])
 
     def test_cards_survive_a_broken_file(self):
         cards = p.arbutus_cards({"time": "2026-12-11 03:05", "servers": [{"id": "x"}], "quotas": "junk"}, NOW)
-        self.assertEqual(len(cards), 6)
+        self.assertEqual(len(cards), 7)
         self.assertIn("no data · ", "".join(cards))
 
 
@@ -420,3 +419,23 @@ class ArbutusExtraTests(unittest.TestCase):
         for t in ("Arbutus volumes · 3 · as of", "Arbutus quota trend · % used per day", "Arbutus ports open to the internet · as of"):
             self.assertIn(f"<h3>{t}", titles)
         self.assertNotIn("no data · ", titles)
+
+
+class ArbutusUsageTests(unittest.TestCase):
+    U = {"s-web": {"uuid": "s-web", "ts": NOW.timestamp() - 120, "cores": 8, "cpu_pct": 12.5, "load1": 0.4, "mem_used_mb": 3072, "mem_total_mb": 12288,
+                   "disks": [{"mount": "/", "used_gb": 14.0, "total_gb": 96.0}, {"mount": "/mnt/data", "used_gb": 2900.0, "total_gb": 3000.0}],
+                   "gpus": [{"util": 80.0, "mem_used_mb": 4096, "mem_total_mb": 8192}]},
+         "s-db": {"uuid": "s-db", "ts": NOW.timestamp() - 7200, "cores": 16, "cpu_pct": 1.0, "load1": 0, "mem_used_mb": 1, "mem_total_mb": 2, "disks": [], "gpus": []}}
+
+    def test_usage_rows_and_missing_vms(self):
+        html = p.arbutus_usage_chart(dict(ARB, usage=self.U), NOW)
+        self.assertIn('<tspan class="strong">12%</tspan>  of 8 cores · load 0.4</text>', html)
+        self.assertIn('<tspan class="strong">25%</tspan>  3.0 / 12.0 GiB</text>', html)
+        self.assertIn('<tspan class="strong">97%</tspan>  2,900 / 3,000 GiB</text>', html)
+        self.assertIn(f'fill="{p.CRIT}"', html)                                         # the 97 % disk
+        self.assertIn("gaig-web · GPU 0", html)
+        self.assertIn("No reporter on: gaig-db, gaig-old.", html)                       # gaig-db's sample is 2 h old
+        self.assertIn("No VM reports its own usage yet", p.arbutus_usage_chart(ARB, NOW))
+        first = dict(ARB, usage={"s-web": dict(self.U["s-web"], cpu_pct=None)})
+        self.assertIn("first sample", p.arbutus_usage_chart(first, NOW))
+        self.assertIn("<h3>Arbutus usage inside the VMs", "".join(p.arbutus_cards(dict(ARB, usage=self.U), NOW)))

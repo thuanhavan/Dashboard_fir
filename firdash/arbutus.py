@@ -277,7 +277,7 @@ def auto_refresh(path=CRED, fetch=_fetch):
         return False
 
 
-def publish(out, path=CRED, fetch=_fetch):
+def publish(out, path=CRED, fetch=_fetch, usage=None):
     """Collect and write the JSON to `out` atomically, world-readable (bin/firdash-arbutus-publish: cron on a
     machine that is always on, writing into a web root). Raises when there is no credential or the API fails;
     the previous file stays."""
@@ -285,6 +285,8 @@ def publish(out, path=CRED, fetch=_fetch):
     if cred is None:
         raise RuntimeError(f"no credential at {path}")
     data = with_history(collect(Client(cred, fetch)), _read(out))
+    if usage is not None:
+        data["usage"] = usage   # {server uuid: in-guest sample}, see firdash/guest.py
     tmp = f"{out}.{os.getpid()}.tmp"
     with open(tmp, "w") as f:
         json.dump(data, f)

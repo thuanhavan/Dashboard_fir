@@ -352,6 +352,9 @@ class SavedFileTests(unittest.TestCase):
         with open(out) as f:
             self.assertEqual(f.read(), text)
         self.assertEqual(os.listdir(self.b.name), ["data.json"])              # no temp file left behind
+        arbutus.publish(out, self.good_cred(), FakeFetch(), usage={"s-web": {"uuid": "s-web", "ts": 1}})
+        with open(out) as f:
+            self.assertEqual(json.load(f)["usage"], {"s-web": {"uuid": "s-web", "ts": 1}})
 
     def test_load_prefers_a_newer_published_copy_and_saves_it(self):
         now = dt.datetime(2026, 12, 11, 9, 0)

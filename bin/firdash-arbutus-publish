@@ -2,7 +2,10 @@
 """Collect the Arbutus project through the OpenStack API and write the JSON to a file, for cron on a machine that is
 always on (the gaig VM), so the Lab page's Arbutus section updates with nobody logged in anywhere.
 
-    firdash-arbutus-publish OUTFILE [--cred FILE]
+    firdash-arbutus-publish OUTFILE [--cred FILE] [--guest DIR]
+
+--guest DIR adds what OpenStack cannot see, CPU, memory, disk and GPU in use inside the VMs: this machine's own
+reading (its CPU counters are remembered in DIR/cpu.state) plus any other VM's reading delivered as DIR/usage/*.json.
 
 OUTFILE sits in a web root under a folder with an unguessable name; the dashboards fetch it (the https address
 goes in var/stats/arbutus-url of the shared copy on Fir, never in git). The credential file (mode 600, keys "id",
@@ -14,13 +17,20 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-from firdash import arbutus  # noqa: E402
+from firdash import arbutus, guest  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("out")
 ap.add_argument("--cred", default=arbutus.CRED)
+ap.add_argument("--guest")
 a = ap.parse_args()
 try:
-    arbutus.publish(a.out, a.cred)
+    usage = None
+    if a.guest:
+        try:
+            usage = guest.merge(guest.sample(os.path.join(a.guest, "cpu.state")), os.path.join(a.guest, "usage"))
+        except Exception as e:  # noqa: BLE001 - the cloud figures matter more than the in-guest ones
+            print(f"arbutus: guest sample failed: {str(e)[:120]}", file=sys.stderr)
+    arbutus.publish(a.out, a.cred, usage=usage)
 except Exception as e:  # noqa: BLE001
     sys.exit(f"arbutus: publish failed, previous file kept: {str(e)[:200]}")
