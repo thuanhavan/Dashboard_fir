@@ -350,8 +350,9 @@ class ArbutusPanelTests(unittest.TestCase):
         self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM.", cards[0])
         self.assertNotIn("Stale", cards[0])
         self.assertIn("Nobody needs to run anything", cards[0])
-        for c_ in cards:                                                                 # small print only in the enlarged view
+        for c_ in cards[:3] + [p.arbutus_disks_table(ARB2)]:                              # small print only in the enlarged view
             self.assertNotIn('<p class="muted">', c_.split('<div class="more">')[0])
+        self.assertIn('<div class="more">', cards[0])
         self.assertIn("<h3>Arbutus vCPUs and RAM by VM</h3>", cards[1])
         self.assertIn("<h3>Arbutus VMs · 3</h3>", cards[2])
 
