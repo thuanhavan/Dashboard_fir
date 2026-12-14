@@ -185,6 +185,13 @@ the VMs": one bar per VM and measure as % of what the VM has, same colours and 9
 with no reading are named under the chart. Not done: delivery from the other three VMs (needs a login on each
 and a way in, for example an scp key restricted to that one folder).
 
+## Amendment 5, 2026-12-14: trimmed after a first look
+
+Fang's review: the trend card is removed from the page (the daily `history` is still recorded in the data, so it
+can return); the allocation bars no longer print VM names under the segments (the legend has them); the VM table
+drops vCPU, RAM (in the chart above; now the flavor's tooltip) and Disk (in the volumes card). Titles carry no
+time since 2026-12-11.
+
 ## Rollback
 
 Delete `var/stats/arbutus.json` (the card says "no data yet") or revert the commit; no other data format

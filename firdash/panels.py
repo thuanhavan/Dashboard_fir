@@ -670,10 +670,10 @@ def arbutus_alloc_chart(data, colors=None):
                 continue
             off = s.get("status") != "ACTIVE"
             tip = f"{s['name']}: {fmt(v)} · {s.get('flavor', '')} · {s.get('status', '')}"
-            segs.append((100 * v / cap, colors[s["id"]], tip, off, s["name"]))
+            segs.append((100 * v / cap, colors[s["id"]], tip, off, None))
         right = f'<tspan class="strong">{fmt(total)}</tspan> of {fmt(cap)}' if limit and limit > 0 else f'<tspan class="strong">{fmt(total)}</tspan>  no limit'
         rows.append((label, segs, right))
-    html = bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", sublabels=True, row_h=30, value_w=170)
+    html = bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", value_w=170)
     html += legend([(s["name"], colors[s["id"]]) for s in servers]).replace(
         "</div>", '<span><i class="hatch"></i>not running (still holds the quota)</span></div>')
     return html
@@ -685,19 +685,15 @@ def arbutus_vm_table(data, now=None):
     servers = data.get("servers", [])
     if not servers:
         return '<p class="muted">No VMs in the project.</p>'
-    head = "".join(f"<th>{h}</th>" for h in ("Name", "Status", "Flavor", "vCPU", "RAM", "Disk", "Floating IP", "Age"))
+    head = "".join(f"<th>{h}</th>" for h in ("Name", "Status", "Flavor", "Floating IP", "Age"))
     rows = []
     for s in servers:
         st = s.get("status", "?")
         cls = "" if st == "ACTIVE" else "crit" if st == "ERROR" else "warn"
-        vols = ", ".join(f"{v['name']} {v['size_gb']} GB" for v in s.get("volumes", []))
-        root = s.get("root_gb", 0) or 0
-        disk_tip = (f"root disk {root} GB" if root else "") + ((" + " if root and vols else "") + vols)
         ip = ", ".join(s.get("floating", [])) or "—"
         cells = [(esc(s["name"]), f'image: {esc(s.get("image", ""))}'),
-                 (esc(st.replace("_", " ").lower()), ""), (esc(s.get("flavor", "")), ""),
-                 (f"{s.get('vcpus', 0):,}", ""), (f"{(s.get('ram_mb', 0) or 0) / 1024:,.0f} GiB", ""),
-                 (f"{root + (s.get('disk_gb', 0) or 0):,} GB", esc(disk_tip)),
+                 (esc(st.replace("_", " ").lower()), ""),
+                 (esc(s.get("flavor", "")), f"{s.get('vcpus', 0):,} vCPUs · {(s.get('ram_mb', 0) or 0) / 1024:,.1f} GiB RAM"),
                  (esc(ip), esc(", ".join(s.get("private", [])) and "private: " + ", ".join(s.get("private", [])))),
                  (esc(age_text(s.get("created", ""), now)), esc(s.get("created", "")))]
         rows.append(f'<tr class="{cls}">' + "".join(f'<td title="{t}">{v}</td>' if t else f"<td>{v}</td>" for v, t in cells) + "</tr>")
@@ -853,9 +849,8 @@ def arbutus_cards(data, now=None):
     return [safe("Arbutus quotas", lambda: card(f"Arbutus quotas{tag}", arbutus_quota_chart(data) + notes)),
             safe("Arbutus vCPUs and RAM by VM", lambda: card(f"Arbutus vCPUs and RAM by VM{tag}", arbutus_alloc_chart(data))),
             safe("Arbutus VMs", lambda: card(f"Arbutus VMs · {n}{tag}", arbutus_vm_table(data, now)
-                                             + '<p class="muted">Disk = attached volumes plus the root disk of image-booted VMs; hover a name for its image. '
-                                             'Owners are not visible through the API. In-guest load is not collected.</p>')),
+                                             + '<p class="muted">Hover a name for its image, a flavor for its vCPUs and RAM. '
+                                             'Owners are not visible through the API.</p>')),
             safe("Arbutus usage inside the VMs", lambda: card(f"Arbutus usage inside the VMs{tag}", arbutus_usage_chart(data, now))),
             safe("Arbutus volumes", lambda: card(f"Arbutus volumes · {len(data.get('volumes') or [])}{tag}", arbutus_volume_table(data, now))),
-            safe("Arbutus quota trend", lambda: card("Arbutus quota trend · % used per day", arbutus_trend_chart(data))),
             safe("Arbutus open ports", lambda: card(f"Arbutus ports open to the internet{tag}", arbutus_ports_table(data)))]

@@ -316,7 +316,7 @@ class ArbutusPanelTests(unittest.TestCase):
         self.assertIn("gaig-db: 16 · c16-90gb-392 · SHUTOFF", html)
         self.assertIn("url(#h", html)                                                       # SHUTOFF and ERROR hatched
         self.assertEqual(html.count("url(#h"), 4)                                            # two VMs x two rows
-        self.assertIn('class="sub" text-anchor="middle">gaig-db</text>', html)
+        self.assertNotIn('class="sub"', html)                                               # names only in the legend
         self.assertIn("not running (still holds the quota)", html)
         self.assertLess(html.index("gaig-db</span>"), html.index("gaig-web</span>"))        # legend in the saved order
 
@@ -327,14 +327,14 @@ class ArbutusPanelTests(unittest.TestCase):
         self.assertEqual(html.count('<tr class="">'), 1)
         self.assertIn('<td title="image: Ubuntu-24.04">gaig-web</td>', html)
         self.assertIn("<td>shutoff</td>", html)
-        self.assertIn('<td title="root disk 20 GB + gaig-web-data 100 GB">120 GB</td>', html)
-        self.assertIn('<td title="gaig-db-root 40 GB, gaig-db-data 1000 GB">1,040 GB</td>', html)
+        self.assertIn('<td title="8 vCPUs · 12.0 GiB RAM">p8-12gb</td>', html)
+        self.assertNotIn("<th>vCPU</th>", html)
+        self.assertNotIn("<th>Disk</th>", html)
         self.assertIn('<td title="private: 192.168.1.5">203.0.113.10</td>', html)
         self.assertIn("<td>—</td>", html)
         self.assertIn('<td title="2026-12-10T20:00:00Z">13 h</td>', html)
         self.assertIn('<td title="2026-11-20T08:00:00Z">21 d</td>', html)
         self.assertIn('<td title="2025-03-04T10:11:12Z">1.8 y</td>', html)
-        self.assertIn("<td>90 GiB</td>", html)
 
     def test_age_text(self):
         self.assertEqual(p.age_text("", NOW), "")
@@ -344,7 +344,7 @@ class ArbutusPanelTests(unittest.TestCase):
 
     def test_cards(self):
         cards = p.arbutus_cards(ARB, NOW)
-        self.assertEqual(len(cards), 7)
+        self.assertEqual(len(cards), 6)
         self.assertIn("<h3>Arbutus quotas</h3>", cards[0])
         self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM.", cards[0])
         self.assertNotIn("Stale", cards[0])
@@ -363,7 +363,7 @@ class ArbutusPanelTests(unittest.TestCase):
 
     def test_cards_survive_a_broken_file(self):
         cards = p.arbutus_cards({"time": "2026-12-11 03:05", "servers": [{"id": "x"}], "quotas": "junk"}, NOW)
-        self.assertEqual(len(cards), 7)
+        self.assertEqual(len(cards), 6)
         self.assertIn("no data · ", "".join(cards))
 
 
@@ -422,10 +422,11 @@ class ArbutusExtraTests(unittest.TestCase):
         self.assertEqual(p.credential_note(None), ("", ""))
         self.assertIn("credential expires in 9 d (2026-12-20).", p.arbutus_cards(ARB2, NOW)[0])
 
-    def test_six_cards(self):
+    def test_cards_without_the_trend(self):
         titles = "".join(p.arbutus_cards(ARB2, NOW))
-        for t in ("Arbutus volumes · 3", "Arbutus quota trend · % used per day", "Arbutus ports open to the internet"):
+        for t in ("Arbutus volumes · 3", "Arbutus ports open to the internet"):
             self.assertIn(f"<h3>{t}", titles)
+        self.assertNotIn("Arbutus quota trend", titles)
         self.assertNotIn("no data · ", titles)
 
 
