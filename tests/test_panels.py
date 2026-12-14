@@ -398,14 +398,26 @@ class ArbutusPanelTests(unittest.TestCase):
         import re
         html = "".join(p.arbutus_cards(dict(ARB, usage=USAGE), NOW))
         self.assertEqual(re.findall(r"<h3>(?:<span[^>]*></span>)?([^<]*)", html),
-                         ["Arbutus quotas", "Arbutus allocation by VM", "gaig-db ", "gaig-web ", "gaig-old "])
+                         ["Arbutus quotas", "Arbutus allocation by VM", "gaig-db ", "gaig-old ", "gaig-web "])   # size, then disk, then name
         self.assertNotIn("<table", html)
         self.assertNotIn("no data · ", html)
         quotas = html.split("</section>")[0]
         self.assertNotIn('<p class="muted">', quotas.split('<div class="more">')[0])        # small print only when enlarged
         self.assertIn("Project def-example · collected 2026-12-11 03:05 · 1 floating IP not attached to any VM · credential expires in 9 d (2026-12-20).", quotas)
         self.assertIn("Nobody needs to run anything", quotas)
-        self.assertIn("Volumes attached to no VM · they still count against the quota</div><div class=\"dparts\">spare <b>60 GB</b>", html)
+        alloc = html.split("</section>")[1]
+        self.assertIn("spare <b>60 GB</b>", alloc.split('<div class="more">')[1])              # which volume: only when enlarged
+        self.assertNotIn("spare", alloc.split('<div class="more">')[0])
+
+    def test_same_size_vms_are_ordered_by_disk(self):
+        import re
+        twins = dict(ARB, servers=[dict(ARB["servers"][2], id="a", name="aaa-small-disk"), dict(ARB["servers"][2], id="z", name="zzz-big-disk")],
+                     volumes=[{"name": "v", "id": "v", "image": "", "size_gb": 130, "bootable": False, "servers": ["zzz-big-disk"]},
+                              {"name": "w", "id": "w", "image": "", "size_gb": 20, "bootable": False, "servers": ["aaa-small-disk"]}])
+        html = "".join(p.arbutus_cards(twins, NOW))
+        self.assertEqual(re.findall(r"</span>([a-z-]+) <small", html), ["zzz-big-disk", "aaa-small-disk"])
+        self.assertLess(html.index("zzz-big-disk</span>"), html.index("aaa-small-disk</span>"))     # the legend follows
+        self.assertEqual(twins["servers"][0]["name"], "aaa-small-disk")                             # input left alone
 
     def test_cards_stale_missing_and_broken(self):
         cards = p.arbutus_cards(dict(ARB, stale=True), NOW)

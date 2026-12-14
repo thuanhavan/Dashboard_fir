@@ -787,7 +787,7 @@ def arbutus_cards(data, now=None):
     """The three Lab cards for the Arbutus project from arbutus.load(); one 'no data yet' card when data is None."""
     if not data:
         return [card("Arbutus cloud", '<p class="muted">No data yet: no dashboard or refresh run with the Arbutus credential has saved a copy.</p>' + ARBUTUS_NOTE)]
-    asof = data.get("time") or data.get("asof", "")
+    data = dict(data)   # the cards reorder the VMs; the caller's (cached) copy stays as it was
     n = len(data.get("servers", []))
     loose = sum(1 for f in data.get("floating_ips", []) if not f.get("attached"))
     notes = f'<p class="muted">Project {esc(data.get("project", {}).get("name") or data.get("project", {}).get("id", ""))} · collected {esc(data.get("time", ""))}'
@@ -801,13 +801,16 @@ def arbutus_cards(data, now=None):
     tag = " · ⚠ stale" if data.get("stale") else ""   # the time is under the quota chart; everything here is 5 min old at most
     # Order: the whole project (quotas, who holds them), then one card per VM.
     def per_vm():
-        servers = data.get("servers", [])
+        # Biggest VM first: vCPUs, then RAM, then allocated disk, then name. Rings, legend and cards share the order.
+        groups, loose_vols = _vm_groups(data)
+        disk = lambda s: sum(v.get("size_gb", 0) for v in groups.get(s.get("name"), []))
+        servers = sorted(data.get("servers", []), key=lambda s: (-(s.get("vcpus", 0) or 0), -(s.get("ram_mb", 0) or 0), -disk(s), s.get("name", "")))
+        data["servers"] = servers
         colors = vm_colors(servers)
-        _, loose_vols = _vm_groups(data)
         left = ""
         if loose_vols:
-            left = ('<div class="flab">Volumes attached to no VM · they still count against the quota</div><div class="dparts">'
-                    + " + ".join(f'{volume_label(v)} <b>{v.get("size_gb", 0):,} GB</b>' for v in loose_vols) + "</div>")
+            left = more('<div class="flab">Volumes attached to no VM · they still count against the quota</div><div class="dparts">'
+                        + " + ".join(f'{volume_label(v)} <b>{v.get("size_gb", 0):,} GB</b>' for v in loose_vols) + "</div>")
         return (card(f"Arbutus allocation by VM{tag}", arbutus_alloc_donuts(data, colors) + left)
                 + "".join(safe(s.get("name", "Arbutus VM"), lambda s=s: arbutus_vm_card(data, s, colors[s["id"]], now)) for s in servers))
     return [safe("Arbutus quotas", lambda: card(f"Arbutus quotas{tag}", arbutus_quota_rings(data) + more(notes))),
