@@ -192,6 +192,14 @@ can return); the allocation bars no longer print VM names under the segments (th
 drops vCPU, RAM (in the chart above; now the flavor's tooltip) and Disk (in the volumes card). Titles carry no
 time since 2026-12-11.
 
+## Amendment 6, 2026-12-14: no repeated figures; project, then VMs, then single VM
+
+Fang's rule: nothing shown twice, and the cards run from the whole project to the VMs to one VM. Five cards:
+quotas; vCPUs and RAM by VM; VMs (now with "Public address" and "Open to the internet", so the separate ports
+card is gone); disks by VM (replaces the flat volume list: each VM's volumes with sizes and a total, then the
+unattached volumes in amber, then the project total against the quota); usage inside the VMs. The trend
+function is deleted; `history` is still written.
+
 ## Rollback
 
 Delete `var/stats/arbutus.json` (the card says "no data yet") or revert the commit; no other data format

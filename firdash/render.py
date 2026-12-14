@@ -180,7 +180,7 @@ svg .hover{{fill:transparent}} svg .hover:hover{{fill:rgba(255,255,255,.05)}}
 details{{margin:4px 0;overflow-x:auto}} summary{{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 0}}
 table{{border-collapse:collapse;font-size:12px;width:100%;margin:6px 0 10px;font-variant-numeric:tabular-nums}}
 td,th{{border-bottom:1px solid var(--grid);padding:4px 6px;text-align:left}} th{{color:var(--muted);font-weight:500}}
-tr.warn td{{color:{WARN}}} tr.crit td{{color:#e66767}}   /* Arbutus VMs that are not running */
+tr.warn td{{color:{WARN}}} tr.crit td{{color:#e66767}} td.warn{{color:{WARN}}} tr.sum td{{font-weight:600;color:var(--ink)}}   /* Arbutus VMs that are not running */
 @media (max-width:820px){{
  body{{display:block}} aside{{display:none}}
  main{{padding:12px}} .top{{flex-direction:column;align-items:stretch;padding:12px;min-height:0}} .logo{{display:none}}

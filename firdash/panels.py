@@ -679,102 +679,75 @@ def arbutus_alloc_chart(data, colors=None):
     return html
 
 
+USUAL_PORTS = {"tcp 22", "tcp 80", "tcp 443", "icmp"}
+
+
 def arbutus_vm_table(data, now=None):
-    """Name (image as tooltip), status, flavor, vCPU, RAM, disk, floating IP, age. Rows that are not ACTIVE are
-    amber; ERROR rows red."""
+    """One row per VM: name (image as tooltip), status, flavor (vCPUs and RAM as tooltip), public address, what its
+    security groups open to the whole internet, age. Rows that are not ACTIVE are amber, ERROR rows red; the
+    open-ports cell is amber when a VM with a public address opens more than ssh, web and ping."""
     servers = data.get("servers", [])
     if not servers:
         return '<p class="muted">No VMs in the project.</p>'
-    head = "".join(f"<th>{h}</th>" for h in ("Name", "Status", "Flavor", "Floating IP", "Age"))
+    head = "".join(f"<th>{h}</th>" for h in ("Name", "Status", "Flavor", "Public address", "Open to the internet", "Age"))
     rows = []
     for s in servers:
         st = s.get("status", "?")
         cls = "" if st == "ACTIVE" else "crit" if st == "ERROR" else "warn"
-        ip = ", ".join(s.get("floating", [])) or "—"
-        cells = [(esc(s["name"]), f'image: {esc(s.get("image", ""))}'),
-                 (esc(st.replace("_", " ").lower()), ""),
-                 (esc(s.get("flavor", "")), f"{s.get('vcpus', 0):,} vCPUs · {(s.get('ram_mb', 0) or 0) / 1024:,.1f} GiB RAM"),
-                 (esc(ip), esc(", ".join(s.get("private", [])) and "private: " + ", ".join(s.get("private", [])))),
-                 (esc(age_text(s.get("created", ""), now)), esc(s.get("created", "")))]
-        rows.append(f'<tr class="{cls}">' + "".join(f'<td title="{t}">{v}</td>' if t else f"<td>{v}</td>" for v, t in cells) + "</tr>")
+        ports = s.get("open")
+        odd = bool(s.get("floating")) and any(p not in USUAL_PORTS for p in ports or [])
+        cells = [(esc(s["name"]), f'image: {esc(s.get("image", ""))}', ""),
+                 (esc(st.replace("_", " ").lower()), "", ""),
+                 (esc(s.get("flavor", "")), f"{s.get('vcpus', 0):,} vCPUs · {(s.get('ram_mb', 0) or 0) / 1024:,.1f} GiB RAM", ""),
+                 (esc(", ".join(s.get("floating", []))) or "none", esc(", ".join(s.get("private", [])) and "private: " + ", ".join(s.get("private", []))), ""),
+                 ("?" if ports is None else esc(", ".join(ports)) or "nothing", "", "warn" if odd else ""),
+                 (esc(age_text(s.get("created", ""), now)), esc(s.get("created", "")), "")]
+        rows.append(f'<tr class="{cls}">' + "".join(
+            f'<td{f" class={c!r}" if c else ""}{f" title={chr(34)}{t}{chr(34)}" if t else ""}>{v}</td>' for v, t, c in cells) + "</tr>")
     return f"<table><tr>{head}</tr>{''.join(rows)}</table>"
 
 
-def arbutus_volume_table(data, now=None):
-    """Every volume, biggest first: size, the VM it is attached to, status, age. Volumes attached to nothing are
-    amber: they hold quota and nobody uses them."""
+def volume_label(v):
+    """A volume nobody named is one OpenStack made by itself: the system disk created when a VM is launched with
+    "create new volume". Attached, it is that VM's system disk; unattached, its VM is gone."""
+    if v.get("name"):
+        return esc(v["name"]) + (" (system disk)" if v.get("bootable") else "")
+    if v.get("bootable"):
+        return "system disk" + (f" · {esc(v['image'])}" if v.get("image") else "")
+    return f"no name · {esc(v.get('id', '')[:8])}"
+
+
+def arbutus_disks_table(data):
+    """Each VM's disk, part by part: its volumes with their sizes and the VM's total, then the volumes attached to
+    no VM (amber: they hold quota for nothing), then the project total against the quota."""
     vols = data.get("volumes")
     if vols is None:
         return '<p class="muted">The saved copy has no volume list yet.</p>'
     if not vols:
         return '<p class="muted">No volumes in the project.</p>'
-    head = "".join(f"<th>{h}</th>" for h in ("Volume", "Size", "Attached to", "Status", "Age"))
-    rows = []
+    groups = {s["name"]: [] for s in data.get("servers", [])}
+    loose = []
     for v in vols:
-        loose = not v.get("servers")
-        # A volume nobody named is one OpenStack made by itself: the system disk created when a VM is launched
-        # with "create new volume". Attached, it is that VM's system disk; unattached, its VM is gone.
-        if v.get("name"):
-            label = esc(v["name"]) + (" (system disk)" if v.get("bootable") else "")
-        elif v.get("bootable"):
-            label = "system disk" + (f" · {esc(v['image'])}" if v.get("image") else "") + (" · its VM is gone" if loose else "")
-        else:
-            label = f"no name · {esc(v.get('id', '')[:8])}"
-        cells = [label, f"{v.get('size_gb', 0):,} GB",
-                 esc(", ".join(v.get("servers", []))) or "not attached", esc(v.get("status", "")), esc(age_text(v.get("created", ""), now))]
-        rows.append(f'<tr class="{"warn" if loose else ""}">' + "".join(f"<td>{x}</td>" for x in cells) + "</tr>")
-    loose = [v for v in vols if not v.get("servers")]
-    note = (f'<p class="muted">{len(loose)} volume{"s" if len(loose) != 1 else ""} attached to no VM, {sum(v.get("size_gb", 0) for v in loose):,} GB '
-            'of the quota: delete or attach.</p>' if loose else '<p class="muted">Every volume is attached to a VM.</p>')
-    return f"<table><tr>{head}</tr>{''.join(rows)}</table>" + note
-
-
-def arbutus_ports_table(data):
-    """Per VM, the ports its security groups open to the whole internet. Only a VM with a floating IP can actually be
-    reached from outside; 'all ports' and anything on a public VM beyond ssh/web/ping is amber."""
-    servers = [s for s in data.get("servers", []) if s.get("open") is not None]
-    if not servers:
-        return '<p class="muted">The saved copy has no security-group rules.</p>'
-    usual = {"tcp 22", "tcp 80", "tcp 443", "icmp"}
-    head = "".join(f"<th>{h}</th>" for h in ("VM", "Public address", "Open to the internet"))
+        (groups.setdefault(v["servers"][0], []) if v.get("servers") else loose).append(v)
     rows = []
-    for s in sorted(servers, key=lambda s: (not s.get("floating"), s["name"])):
-        public, ports = bool(s.get("floating")), s.get("open", [])
-        odd = public and any(p not in usual for p in ports)
-        rows.append(f'<tr class="{"warn" if odd else ""}"><td>{esc(s["name"])}</td><td>{esc(", ".join(s.get("floating", []))) or "none"}</td>'
-                    f'<td>{esc(", ".join(ports)) or "nothing"}</td></tr>')
-    return (f"<table><tr>{head}</tr>{''.join(rows)}</table>"
-            '<p class="muted">Rules that admit 0.0.0.0/0 or ::/0. A VM with no public address cannot be reached from outside whatever its rules say. '
-            'Amber: a public VM with more than ssh (22), web (80, 443) and ping open. '
-            'Rules limited to an address range or to another security group are not listed.</p>')
-
-
-def arbutus_trend_chart(data):
-    """Each quota as % used, one point per day, from the history the collector keeps; with a plain-words forecast for
-    volume space once there is a week of points."""
-    hist = data.get("history") or []
-    if len(hist) < 2:
-        first = f" Recording started {esc(hist[0]['d'])}." if hist else ""
-        return f'<p class="muted">Nothing to draw yet: the chart keeps one point per day and needs two days for a line.{first}</p>'
-    hist = hist[-90:]
-    names = [("vCPUs", "vcpus"), ("RAM", "ram_mb"), ("Volume space", "gigabytes"), ("Instances", "instances"), ("Floating IPs", "floating_ips")]
-
-    def pct_of(h, key):
-        used, limit = (h["q"].get(key) or [0, -1])[:2]
-        return round(100 * used / limit) if limit and limit > 0 else 0
-    series = [(n, SERIES[i], [pct_of(h, k) for h in hist]) for i, (n, k) in enumerate(names)]
-    html = line([h["d"][5:] for h in hist], series) + legend([(n, col) for n, col, _ in series])
-    html += f'<p class="muted">% of quota used, one point per day (UTC), last {len(hist)} days.'
-    g = [(dt.date.fromisoformat(h["d"]), (h["q"].get("gigabytes") or [0, -1])) for h in hist]
-    if len(g) >= 7 and g[-1][1][1] > 0:
-        days = (g[-1][0] - g[0][0]).days or 1
-        rate = (g[-1][1][0] - g[0][1][0]) / days
-        left = g[-1][1][1] - g[-1][1][0]
-        if rate > 0:
-            html += f" Volume space grew {rate:,.0f} GB a day over {days} days: full in about {left / rate:,.0f} days at that rate."
-        else:
-            html += f" Volume space did not grow over {days} days."
-    return html + "</p>"
+    for vm, vs in groups.items():
+        vs = sorted(vs, key=lambda v: (not v.get("bootable"), -v.get("size_gb", 0)))   # system disk first
+        if not vs:
+            rows.append(f'<tr><td>{esc(vm)}</td><td>no volume</td><td></td></tr>')
+        for i, v in enumerate(vs):
+            rows.append(f'<tr><td>{esc(vm) if i == 0 else ""}</td><td>{volume_label(v)}</td><td>{v.get("size_gb", 0):,} GB</td></tr>')
+        if len(vs) > 1:
+            rows.append(f'<tr class="sum"><td></td><td>total</td><td>{sum(v.get("size_gb", 0) for v in vs):,} GB</td></tr>')
+    for i, v in enumerate(loose):
+        rows.append(f'<tr class="warn"><td>{"not attached to any VM" if i == 0 else ""}</td><td>{volume_label(v)}</td><td>{v.get("size_gb", 0):,} GB</td></tr>')
+    q = data.get("quotas", {}).get("gigabytes", {})
+    total = sum(v.get("size_gb", 0) for v in vols)
+    of = f" of {q['limit']:,} GB" if q.get("limit", -1) > 0 else ""
+    rows.append(f'<tr class="sum"><td>all volumes</td><td>{len(vols)} volumes</td><td>{total:,}{of or " GB"}</td></tr>')
+    head = "".join(f"<th>{h}</th>" for h in ("VM", "Volume", "Size"))
+    note = ('<p class="muted">Amber: a volume attached to no VM still counts against the quota; delete it or attach it. '
+            if loose else '<p class="muted">Every volume is attached to a VM. ')
+    return f"<table><tr>{head}</tr>{''.join(rows)}</table>" + note + '"system disk" is the volume a VM boots from.</p>'
 
 
 def arbutus_usage_chart(data, now=None):
@@ -846,11 +819,12 @@ def arbutus_cards(data, now=None):
         notes += f'<p class="muted">⚠ Stale: the saved file is more than {STALE_DAYS} days old.</p>'
     notes += ARBUTUS_NOTE
     tag = " · ⚠ stale" if data.get("stale") else ""   # the time is under the quota chart; everything here is 5 min old at most
+    # Order: the whole project, then the VMs side by side, then inside single VMs.
     return [safe("Arbutus quotas", lambda: card(f"Arbutus quotas{tag}", arbutus_quota_chart(data) + notes)),
             safe("Arbutus vCPUs and RAM by VM", lambda: card(f"Arbutus vCPUs and RAM by VM{tag}", arbutus_alloc_chart(data))),
             safe("Arbutus VMs", lambda: card(f"Arbutus VMs · {n}{tag}", arbutus_vm_table(data, now)
-                                             + '<p class="muted">Hover a name for its image, a flavor for its vCPUs and RAM. '
-                                             'Owners are not visible through the API.</p>')),
-            safe("Arbutus usage inside the VMs", lambda: card(f"Arbutus usage inside the VMs{tag}", arbutus_usage_chart(data, now))),
-            safe("Arbutus volumes", lambda: card(f"Arbutus volumes · {len(data.get('volumes') or [])}{tag}", arbutus_volume_table(data, now))),
-            safe("Arbutus open ports", lambda: card(f"Arbutus ports open to the internet{tag}", arbutus_ports_table(data)))]
+                                             + '<p class="muted">Open to the internet: what the VM\'s security groups admit from anywhere; it only matters '
+                                             'for a VM with a public address, and is amber when such a VM opens more than ssh (22), web (80, 443) and ping. '
+                                             'Hover a name for its image, a flavor for its vCPUs and RAM.</p>')),
+            safe("Arbutus disks by VM", lambda: card(f"Arbutus disks by VM{tag}", arbutus_disks_table(data))),
+            safe("Arbutus usage inside the VMs", lambda: card(f"Arbutus usage inside the VMs{tag}", arbutus_usage_chart(data, now)))]

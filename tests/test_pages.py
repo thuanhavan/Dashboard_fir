@@ -116,7 +116,7 @@ class LabPageTests(unittest.TestCase):
         for title in ("Arbutus quotas", "Arbutus vCPUs and RAM by VM", "Arbutus VMs · 1"):
             self.assertIn(f"<h3>{title}</h3>", grid, title)
         self.assertIn("gaig-web", grid)
-        for title in ("Arbutus volumes", "Arbutus ports open to the internet"):
+        for title in ("Arbutus disks by VM", "Arbutus usage inside the VMs"):
             self.assertIn(f"<h3>{title}", grid, title)
         self.assertEqual(alerts, [])                                                        # cloud quotas never raise a Fir alert
         self.assertNotIn("gaig-web", colors)                                                # VM colours stay out of the member palette
