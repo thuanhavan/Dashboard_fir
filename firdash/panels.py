@@ -747,7 +747,7 @@ def arbutus_disks_table(data):
     head = "".join(f"<th>{h}</th>" for h in ("VM", "Volume", "Size"))
     note = ('<p class="muted">Amber: a volume attached to no VM still counts against the quota; delete it or attach it. '
             if loose else '<p class="muted">Every volume is attached to a VM. ')
-    return f"<table><tr>{head}</tr>{''.join(rows)}</table>" + note + '"system disk" is the volume a VM boots from.</p>'
+    return f"<table><tr>{head}</tr>{''.join(rows)}</table>" + more(note + '"system disk" is the volume a VM boots from.</p>')
 
 
 def arbutus_usage_chart(data, now=None):
@@ -781,7 +781,7 @@ def arbutus_usage_chart(data, now=None):
         html += f'<div class="flab">{esc(s["name"])}</div>' + bars(rows, 100, [0, 25, 50, 75, 100], lambda t: f"{t}%", ref=95, row_h=28, bar_h=16)
     note = ('<p class="muted">Measured inside the VM every 5 min; CPU is the average since the previous sample. '
             + (f'No reporter on: {esc(", ".join(missing))}.' if missing else "Every VM reports.") + "</p>")
-    return (html or '<p class="muted">No VM reports its own usage yet.</p>') + note
+    return (html or '<p class="muted">No VM reports its own usage yet.</p>') + more(note)
 
 
 def credential_note(data, now=None):
@@ -820,11 +820,11 @@ def arbutus_cards(data, now=None):
     notes += ARBUTUS_NOTE
     tag = " · ⚠ stale" if data.get("stale") else ""   # the time is under the quota chart; everything here is 5 min old at most
     # Order: the whole project, then the VMs side by side, then inside single VMs.
-    return [safe("Arbutus quotas", lambda: card(f"Arbutus quotas{tag}", arbutus_quota_chart(data) + notes)),
+    return [safe("Arbutus quotas", lambda: card(f"Arbutus quotas{tag}", arbutus_quota_chart(data) + more(notes))),
             safe("Arbutus vCPUs and RAM by VM", lambda: card(f"Arbutus vCPUs and RAM by VM{tag}", arbutus_alloc_chart(data))),
             safe("Arbutus VMs", lambda: card(f"Arbutus VMs · {n}{tag}", arbutus_vm_table(data, now)
-                                             + '<p class="muted">Open to the internet: what the VM\'s security groups admit from anywhere; it only matters '
+                                             + more('<p class="muted">Open to the internet: what the VM\'s security groups admit from anywhere; it only matters '
                                              'for a VM with a public address, and is amber when such a VM opens more than ssh (22), web (80, 443) and ping. '
-                                             'Hover a name for its image, a flavor for its vCPUs and RAM.</p>')),
+                                             'Hover a name for its image, a flavor for its vCPUs and RAM.</p>'))),
             safe("Arbutus disks by VM", lambda: card(f"Arbutus disks by VM{tag}", arbutus_disks_table(data))),
             safe("Arbutus usage inside the VMs", lambda: card(f"Arbutus usage inside the VMs{tag}", arbutus_usage_chart(data, now)))]
