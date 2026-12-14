@@ -209,3 +209,31 @@ def columns(xlabels, series, width=620, height=260, max_bw=28, totals=False):
         out.append(f'<rect x="{cx - slot / 2:.1f}" y="{top}" width="{slot:.1f}" height="{ph}" class="hover"><title>{esc(lab)} — {esc(tip)}</title></rect>')
     out.append(f'<line x1="{left}" y1="{top + ph}" x2="{left + pw}" y2="{top + ph}" class="axis"/></svg>')
     return "".join(out)
+
+
+def donut(segs, total, lines, size=132, stroke=16, small=False):
+    """Ring chart. segs: [(value, fill, tooltip, hatched)] drawn clockwise from 12 o'clock as shares of `total`; the
+    rest of the ring is the empty track. lines: one or two short texts for the centre (the first one big)."""
+    r = (size - stroke) / 2
+    cx = size / 2
+    out = [f'<svg viewBox="0 0 {size} {size}" width="{size}" height="{size}" role="img">',
+           f'<circle cx="{cx}" cy="{cx}" r="{r}" fill="none" class="rtrack" stroke-width="{stroke}"/>']
+    at, total = 0.0, max(total, 1e-9)
+    many = sum(1 for v, *_ in segs if v) > 1
+    for v, fill, tip, hatched in segs:
+        share = min(100 * v / total, 100 - at)
+        if share <= 0:
+            continue
+        gap = 1.2 if many and share > 2.4 else 0          # a hairline between neighbours
+        paint = f"url(#h{fill[1:]})" if hatched else fill
+        out.append(f'<circle cx="{cx}" cy="{cx}" r="{r}" fill="none" stroke="{paint}" stroke-width="{stroke}" pathLength="100" '
+                   f'stroke-dasharray="{share - gap:.2f} {100 - share + gap:.2f}" stroke-dashoffset="{-at:.2f}" '
+                   f'transform="rotate(-90 {cx} {cx})"><title>{esc(tip)}</title></circle>')
+        at += share
+    big = 15 if small else 21
+    y0 = cx + (5 if len(lines) == 1 else -1)
+    out.append(f'<text x="{cx}" y="{y0}" text-anchor="middle" class="strong" style="font-size:{big}px">{esc(lines[0])}</text>')
+    if len(lines) > 1:
+        out.append(f'<text x="{cx}" y="{y0 + 16}" text-anchor="middle" class="tick">{esc(lines[1])}</text>')
+    out.append("</svg>")
+    return "".join(out)

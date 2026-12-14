@@ -113,17 +113,16 @@ class LabPageTests(unittest.TestCase):
         kpis, grid, alerts, colors = self.run_lab()
         self.assertEqual(kpis.count('class="kpi"'), 6)                                      # no new tile
         self.assertLess(grid.index("Jobs finished per day"), grid.index('<h2 class="sec">Arbutus cloud</h2>'))   # last section
-        for title in ("Arbutus quotas", "Arbutus vCPUs and RAM by VM", "Arbutus VMs · 1"):
+        for title in ("Arbutus quotas", "Arbutus allocation by VM"):
             self.assertIn(f"<h3>{title}</h3>", grid, title)
-        self.assertIn("gaig-web", grid)
-        for title in ("Arbutus disks by VM", "Arbutus usage inside the VMs"):
-            self.assertIn(f"<h3>{title}", grid, title)
+        self.assertIn('</span>gaig-web <small class="ok">active</small></h3>', grid)        # one card per VM
+        self.assertIn('<div class="ring">', grid)
         self.assertEqual(alerts, [])                                                        # cloud quotas never raise a Fir alert
         self.assertNotIn("gaig-web", colors)                                                # VM colours stay out of the member palette
         # missing file: one card that says so; stale file: the warning; broken reader: a 'no data' card, no exception
         kpis, grid, alerts, colors = self.run_lab(arbutus=lambda: None)
         self.assertIn("No data yet", grid)
-        self.assertNotIn("Arbutus VMs", grid)
+        self.assertNotIn("Arbutus allocation by VM", grid)
         kpis, grid, alerts, colors = self.run_lab(arbutus=lambda: dict(ARB, stale=True))
         self.assertIn("Arbutus quotas · ⚠ stale", grid)
         kpis, grid, alerts, colors = self.run_lab(arbutus=boom(OSError("disk gone")))

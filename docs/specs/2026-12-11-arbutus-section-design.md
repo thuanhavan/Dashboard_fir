@@ -200,6 +200,17 @@ card is gone); disks by VM (replaces the flat volume list: each VM's volumes wit
 unattached volumes in amber, then the project total against the quota); usage inside the VMs. The trend
 function is deleted; `history` is still written.
 
+## Amendment 7, 2026-12-14: rings and one card per VM
+
+Fang found the section visually monotonous (bars and tables only) and asked for circular charts and an easier
+read. Now: "Arbutus quotas" is five rings (`charts.donut`, % in the middle, used of quota below, same 85/95 %
+colours); "Arbutus allocation by VM" is three rings (vCPUs, RAM, volume space) segmented by VM with the free
+part left dark, unattached volumes as a grey segment and listed below; then one card per VM (status dot in
+the VM's ring colour, chips for size, address, open ports and age, a strip for its volumes with the parts
+named, and rings for in-guest CPU, memory and disks when the VM reports them). No tables remain. Checked with
+headless-Chrome screenshots of the real data at desktop and phone widths. The Lab rule "no full-width cards"
+still holds: every VM is an ordinary grid card.
+
 ## Rollback
 
 Delete `var/stats/arbutus.json` (the card says "no data yet") or revert the commit; no other data format

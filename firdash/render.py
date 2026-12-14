@@ -180,7 +180,16 @@ svg .hover{{fill:transparent}} svg .hover:hover{{fill:rgba(255,255,255,.05)}}
 details{{margin:4px 0;overflow-x:auto}} summary{{cursor:pointer;font-size:14px;color:var(--ink2);padding:6px 0}}
 table{{border-collapse:collapse;font-size:12px;width:100%;margin:6px 0 10px;font-variant-numeric:tabular-nums}}
 td,th{{border-bottom:1px solid var(--grid);padding:4px 6px;text-align:left}} th{{color:var(--muted);font-weight:500}}
-tr.warn td{{color:{WARN}}} tr.crit td{{color:#e66767}} td.warn{{color:{WARN}}} tr.sum td{{font-weight:600;color:var(--ink)}}   /* Arbutus VMs that are not running */
+svg .rtrack{{stroke:var(--track)}}
+.rings{{display:flex;flex-wrap:wrap;justify-content:space-around;gap:10px 6px;margin:2px 0 6px}}
+.ring{{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--muted);min-width:84px}}
+.ring b{{color:var(--ink);font-weight:600;font-size:13px;margin-top:4px}} .ring span{{font-variant-numeric:tabular-nums}}
+.chips{{display:flex;flex-wrap:wrap;gap:6px}} .chip{{background:var(--track);border-radius:12px;padding:3px 10px;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}}
+.chip.warn{{color:{WARN};outline:1px solid {WARN}}}
+.dot{{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:{GOOD}}} .dot.warn{{background:{WARN}}} .dot.crit{{background:{CRIT}}}
+.card h3 small{{font-weight:500;font-size:12px;color:var(--muted);margin-left:6px}} .card h3 small.warn{{color:{WARN}}} .card h3 small.crit{{color:#e66767}}
+.dbar{{display:flex;gap:2px;height:14px;border-radius:4px;overflow:hidden;background:var(--track)}} .dbar i{{display:block;min-width:3px}}
+.dparts{{font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.5}} .dparts b{{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}}
 @media (max-width:820px){{
  body{{display:block}} aside{{display:none}}
  main{{padding:12px}} .top{{flex-direction:column;align-items:stretch;padding:12px;min-height:0}} .logo{{display:none}}
